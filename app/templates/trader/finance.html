@@ -1,0 +1,469 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0d0f">
+  <title>Финансы · API Trader</title>
+  <link rel="stylesheet" href="/static/css/admin.css?v=123">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+{% include "_icons.html" %}
+{% set path = request.url.path %}
+
+<div id="impersonateBanner" class="impersonate-banner" style="display:none">
+  <div class="impersonate-text">
+    <svg class="icon"><use href="#i-shield"/></svg>
+    Вы вошли как трейдер. <b>Режим администратора</b>
+  </div>
+  <button onclick="stopImpersonate()" class="btn-primary">Вернуться в админку</button>
+</div>
+
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-header">
+      <div class="brand">API <span>Trader</span></div>
+      <button class="sidebar-close" id="sidebarClose" type="button">
+        <svg class="icon"><use href="#i-x"/></svg>
+      </button>
+    </div>
+    <nav>
+      <a href="/trader" class="{% if path == '/trader' %}active{% endif %}" hx-get="/trader" hx-target="#page-content" hx-select="#page-content" hx-swap="outerHTML show:window:top" hx-push-url="true">
+        <svg class="icon"><use href="#i-dashboard"/></svg><span>Рабочее место</span>
+      </a>
+      
+      <a href="/trader/finance" class="{% if path == '/trader/finance' %}active{% endif %}" hx-get="/trader/finance" hx-target="#page-content" hx-select="#page-content" hx-swap="outerHTML show:window:top" hx-push-url="true">
+        <svg class="icon"><use href="#i-finance"/></svg><span>Финансы</span>
+      </a>
+      
+    </nav>
+  </aside>
+
+  <div class="sidebar-overlay" id="sidebarOverlay"></div>
+
+  <main class="main">
+    <header class="topbar">
+      <button class="hamburger" id="sidebarToggle" type="button">
+        <svg class="icon"><use href="#i-menu"/></svg>
+      </button>
+      <div class="user">
+        <span class="email">{{ trader.email }}</span>
+        <span class="role">trader</span>
+        <button id="logoutBtn" class="btn-ghost btn-icon-text" type="button">
+          <svg class="icon"><use href="#i-logout"/></svg>
+          <span>Выйти</span>
+        </button>
+      </div>
+    </header>
+
+    <div class="rate-bar" id="rateBar"></div>
+
+    <div id="page-content">
+      <div class="finance-header">
+        <h1 class="page-title" style="padding: 0; margin: 0;">Финансы</h1>
+        <div class="finance-actions">
+          <button type="button" class="btn-round" title="Пополнить" onclick="window.openDepositModal()" style="color: var(--green-soft); border-color: rgba(16, 185, 129, 0.3); background: rgba(16, 185, 129, 0.08);">
+            <svg class="icon" style="width: 20px; height: 20px;"><use href="#i-plus"/></svg>
+          </button>
+          <button type="button" class="btn-round" id="btnWithdraw" title="Вывести" onclick="window.openWithdrawModal()">
+            <svg class="icon" style="width: 20px; height: 20px;"><use href="#i-logout"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="finance-cards">
+        <div class="finance-card finance-card-primary">
+          <div class="finance-card-label">Доступно к выводу</div>
+          <div class="finance-card-value" id="fBalance">—</div>
+          <div class="finance-card-hint">Свободные средства</div>
+        </div>
+        <div class="finance-card finance-card-frozen">
+          <div class="finance-card-label" style="display:flex; align-items:center; gap:6px;">
+            <svg class="icon" style="width:14px;height:14px;color:#3b82f6;"><use href="#i-snowflake"/></svg> Заморожено
+          </div>
+          <div class="finance-card-value" id="fFrozen">—</div>
+          <div class="finance-card-hint">В холде (ожидает вывода)</div>
+        </div>
+        <div class="finance-card">
+          <div class="finance-card-label">Оборот за всё время</div>
+          <div class="finance-card-value" id="fTotal">—</div>
+          <div class="finance-card-hint">Сумма закрытых чеков</div>
+        </div>
+        <div class="finance-card">
+          <div class="finance-card-label">Оборот за сегодня</div>
+          <div class="finance-card-value" id="fToday">—</div>
+          <div class="finance-card-hint">С полуночи</div>
+        </div>
+      </div>
+
+      <div class="panel chart-panel" style="margin: 0 28px 28px;">
+        <h3>Динамика</h3>
+        <div id="chartWrapper" class="chart-wrapper" style="margin-top: 20px;"></div>
+      </div>
+
+      <script>
+      (function() {
+        window.currentBalance = 0;
+        window.currentFrozen = 0;
+        window.chartInstance = null;
+
+        function fmtUSDT(amount) {
+          const v = (amount || 0).toLocaleString('ru-RU', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+          return v + ' <svg class="icon" style="width:24px;height:24px;vertical-align:-5px;margin-left:6px;color:#26A17B;"><use href="#i-usdt"/></svg>';
+        }
+
+        function toast(msg, type) {
+          if (typeof window.showToast === 'function') window.showToast(msg, type || 'success');
+          else console.log('[' + (type || 'success') + '] ' + msg);
+        }
+
+        function renderChart(labels, data) {
+          const wrapper = document.getElementById('chartWrapper');
+          if (!wrapper) return;
+          if (window.chartInstance) {
+            try { window.chartInstance.destroy(); } catch(e) {}
+            window.chartInstance = null;
+          }
+          wrapper.innerHTML = '<canvas></canvas>';
+          const canvas = wrapper.querySelector('canvas');
+          try {
+            window.chartInstance = new Chart(canvas.getContext('2d'), {
+              type: 'line',
+              data: {
+                labels: labels,
+                datasets: [{
+                  label: 'Оборот (USDT)',
+                  data: data,
+                  borderColor: '#10b981',
+                  backgroundColor: 'rgba(16, 185, 129, 0.1)',
+                  borderWidth: 2,
+                  fill: true,
+                  tension: 0.4,
+                  pointBackgroundColor: '#10b981',
+                  pointBorderColor: '#0b0d0f',
+                  pointBorderWidth: 2,
+                  pointRadius: 4
+                }]
+              },
+              options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } },
+                scales: {
+                  y: { grid: { color: '#22262b' }, ticks: { color: '#717a86' } },
+                  x: { grid: { display: false }, ticks: { color: '#717a86' } }
+                }
+              }
+            });
+          } catch(e) { console.error('Chart error:', e); }
+        }
+
+        
+        function updateWithdrawButton() {
+          var btn = document.getElementById('btnWithdraw');
+          if (!btn) return;
+          var balance = window.currentBalance || 0;
+          if (balance > 0) {
+            btn.disabled = false;
+            btn.title = 'Вывести средства';
+            btn.classList.remove('btn-round-disabled');
+          } else {
+            btn.disabled = true;
+            btn.title = 'Недостаточно средств для вывода';
+            btn.classList.add('btn-round-disabled');
+          }
+        }
+
+        async function loadFinance() {
+          try {
+            const r = await fetch('/auth/my-finance');
+            if (!r.ok) return;
+            const d = await r.json();
+            window.currentBalance = d.balance_usdt || 0;
+            updateWithdrawButton();
+            window.currentFrozen = d.frozen_usdt || 0;
+            const el = document.getElementById('fBalance');
+            if (el) el.innerHTML = fmtUSDT(window.currentBalance);
+            const elf = document.getElementById('fFrozen');
+            if (elf) elf.innerHTML = fmtUSDT(window.currentFrozen);
+            const elt = document.getElementById('fTotal');
+            if (elt) elt.innerHTML = fmtUSDT(d.turnover_total_usdt);
+            const eld = document.getElementById('fToday');
+            if (eld) eld.innerHTML = fmtUSDT(d.turnover_today_usdt);
+            renderChart(d.chart_labels || ["Пн","Вт","Ср","Чт","Пт","Сб","Вс"], d.chart_data || []);
+          } catch(e) { console.error('loadFinance:', e); }
+        }
+
+        window.loadFinance = loadFinance;
+
+        // ═══ Модалка: Пополнение ═══
+        window.openDepositModal = async function() {
+          let address = 'Кошелёк не настроен';
+          try {
+            const r = await fetch('/auth/wallets');
+            if (r.ok) {
+              const wallets = await r.json();
+              const trc = wallets.find(w => w.network === 'TRC20');
+              if (trc) address = trc.address;
+            }
+          } catch(e) {}
+
+          const backdrop = document.createElement('div');
+          backdrop.className = 'add-check-backdrop';
+
+          const modal = document.createElement('div');
+          modal.className = 'add-check-modal';
+          modal.style.maxWidth = '480px';
+
+          const head = document.createElement('div');
+          head.className = 'add-check-head';
+          const headLeft = document.createElement('div');
+          const h3 = document.createElement('h3');
+          h3.className = 'add-check-title';
+          h3.textContent = 'Пополнение баланса';
+          headLeft.appendChild(h3);
+          const closeBtn = document.createElement('button');
+          closeBtn.className = 'add-check-close';
+          closeBtn.type = 'button';
+          closeBtn.textContent = '×';
+          closeBtn.onclick = () => backdrop.remove();
+          head.appendChild(headLeft);
+          head.appendChild(closeBtn);
+          modal.appendChild(head);
+
+          const body = document.createElement('div');
+          body.className = 'add-check-body';
+
+          const p = document.createElement('p');
+          p.style.cssText = 'color:var(--text-1);margin-bottom:16px;';
+          p.textContent = 'Переведите USDT (TRC20) на кошелёк ниже, затем введите сумму и хэш транзакции.';
+          body.appendChild(p);
+
+          const addrBox = document.createElement('div');
+          addrBox.className = 'api-key-box';
+          addrBox.style.marginBottom = '16px';
+          addrBox.innerHTML = '<div class="api-key-label">Адрес для пополнения</div><div class="api-key-value" style="font-size:13px;word-break:break-all;">' + address + '</div>';
+          body.appendChild(addrBox);
+
+          const amountField = document.createElement('div');
+          amountField.className = 'add-check-field';
+          amountField.style.marginBottom = '12px';
+          amountField.innerHTML = '<label>Сумма (USDT)</label><input type="number" id="depAmount" placeholder="0.00" step="0.01" style="width:100%;background:var(--bg-0);border:1px solid var(--border-strong);border-radius:8px;padding:12px;color:var(--text-0);font-size:14px;outline:none;">';
+          body.appendChild(amountField);
+
+          const hashField = document.createElement('div');
+          hashField.className = 'add-check-field';
+          hashField.innerHTML = '<label>Хэш транзакции (TXID)</label><input type="text" id="depHash" placeholder="Вставьте хэш" style="width:100%;background:var(--bg-0);border:1px solid var(--border-strong);border-radius:8px;padding:12px;color:var(--text-0);font-size:14px;outline:none;font-family:monospace;">';
+          body.appendChild(hashField);
+
+          modal.appendChild(body);
+
+          const actions = document.createElement('div');
+          actions.className = 'add-check-actions';
+          const cancelBtn = document.createElement('button');
+          cancelBtn.className = 'btn-ghost';
+          cancelBtn.type = 'button';
+          cancelBtn.textContent = 'Отмена';
+          cancelBtn.onclick = () => backdrop.remove();
+          const submitBtn = document.createElement('button');
+          submitBtn.className = 'btn-primary';
+          submitBtn.type = 'button';
+          submitBtn.textContent = 'Отправить';
+          submitBtn.onclick = () => window.submitDeposit(submitBtn);
+          actions.appendChild(cancelBtn);
+          actions.appendChild(submitBtn);
+          modal.appendChild(actions);
+
+          backdrop.appendChild(modal);
+          document.body.appendChild(backdrop);
+        };
+
+        window.submitDeposit = async function(btn) {
+          const amount = parseFloat(document.getElementById('depAmount').value);
+          const hash = document.getElementById('depHash').value.trim();
+          if (!amount || !hash) return toast('Заполните все поля', 'error');
+          btn.disabled = true;
+          btn.textContent = '...';
+          try {
+            const r = await fetch('/auth/request-deposit', {
+              method: 'POST',
+              headers: {'Content-Type': 'application/json'},
+              body: JSON.stringify({amount: amount, tx_hash: hash})
+            });
+            if (r.ok) {
+              btn.closest('.add-check-backdrop').remove();
+              toast('Заявка на пополнение отправлена', 'success');
+            } else {
+              const d = await r.json().catch(() => ({}));
+              toast(d.detail || 'Ошибка', 'error');
+              btn.disabled = false;
+              btn.textContent = 'Отправить';
+            }
+          } catch(e) {
+            toast('Ошибка сети', 'error');
+            btn.disabled = false;
+            btn.textContent = 'Отправить';
+          }
+        };
+
+        // ═══ Модалка: Вывод ═══
+        window.openWithdrawModal = function() {
+          if (!window.currentBalance || window.currentBalance <= 0) {
+            if (typeof window.showToast === 'function') {
+              window.showToast('Недостаточно средств для вывода', 'error');
+            }
+            return;
+          }
+          const backdrop = document.createElement('div');
+          backdrop.className = 'add-check-backdrop';
+
+          const modal = document.createElement('div');
+          modal.className = 'add-check-modal';
+          modal.style.maxWidth = '480px';
+
+          const head = document.createElement('div');
+          head.className = 'add-check-head';
+          const headLeft = document.createElement('div');
+          const h3 = document.createElement('h3');
+          h3.className = 'add-check-title';
+          h3.textContent = 'Вывод средств';
+          headLeft.appendChild(h3);
+          const closeBtn = document.createElement('button');
+          closeBtn.className = 'add-check-close';
+          closeBtn.type = 'button';
+          closeBtn.textContent = '×';
+          closeBtn.onclick = () => backdrop.remove();
+          head.appendChild(headLeft);
+          head.appendChild(closeBtn);
+          modal.appendChild(head);
+
+          const body = document.createElement('div');
+          body.className = 'add-check-body';
+
+          const balances = document.createElement('div');
+          balances.style.cssText = 'display:flex;gap:12px;margin-bottom:16px;';
+          balances.innerHTML = 
+            '<div style="flex:1;background:var(--bg-1);padding:12px;border-radius:8px;">' +
+              '<div style="font-size:11px;color:var(--text-2);text-transform:uppercase;font-weight:600;letter-spacing:0.05em;">Доступно</div>' +
+              '<div style="font-weight:700;color:var(--green-soft);font-size:16px;margin-top:4px;">' + window.currentBalance.toFixed(2) + ' USDT</div>' +
+            '</div>' +
+            '<div style="flex:1;background:var(--bg-1);padding:12px;border-radius:8px;">' +
+              '<div style="font-size:11px;color:var(--text-2);text-transform:uppercase;font-weight:600;letter-spacing:0.05em;">Заморожено</div>' +
+              '<div style="font-weight:700;color:#60a5fa;font-size:16px;margin-top:4px;">' + window.currentFrozen.toFixed(2) + ' USDT</div>' +
+            '</div>';
+          body.appendChild(balances);
+
+          const amountField = document.createElement('div');
+          amountField.className = 'add-check-field';
+          amountField.style.marginBottom = '12px';
+          amountField.innerHTML = '<label style="display:flex;justify-content:space-between;align-items:center;">' +
+            '<span>Сумма (USDT)</span>' +
+            '<a href="#" onclick="document.getElementById(\'wdAmount\').value = window.currentBalance.toFixed(2); return false;" style="color:var(--green);font-size:12px;text-decoration:none;font-weight:600;">Вывести всё</a>' +
+            '</label>' +
+            '<input type="number" id="wdAmount" placeholder="0.00" step="0.01" style="width:100%;background:var(--bg-0);border:1px solid var(--border-strong);border-radius:8px;padding:12px;color:var(--text-0);font-size:14px;outline:none;">';
+          body.appendChild(amountField);
+
+          const addrField = document.createElement('div');
+          addrField.className = 'add-check-field';
+          addrField.innerHTML = '<label>Адрес USDT (TRC20)</label><input type="text" id="wdAddress" placeholder="T..." style="width:100%;background:var(--bg-0);border:1px solid var(--border-strong);border-radius:8px;padding:12px;color:var(--text-0);font-size:14px;outline:none;font-family:monospace;">';
+          body.appendChild(addrField);
+
+          modal.appendChild(body);
+
+          const actions = document.createElement('div');
+          actions.className = 'add-check-actions';
+          const cancelBtn = document.createElement('button');
+          cancelBtn.className = 'btn-ghost';
+          cancelBtn.type = 'button';
+          cancelBtn.textContent = 'Отмена';
+          cancelBtn.onclick = () => backdrop.remove();
+          const submitBtn = document.createElement('button');
+          submitBtn.className = 'btn-primary';
+          submitBtn.type = 'button';
+          submitBtn.textContent = 'Вывести';
+          submitBtn.onclick = () => window.submitWithdraw(submitBtn);
+          actions.appendChild(cancelBtn);
+          actions.appendChild(submitBtn);
+          modal.appendChild(actions);
+
+          backdrop.appendChild(modal);
+          document.body.appendChild(backdrop);
+        };
+
+        window.submitWithdraw = async function(btn) {
+          const amount = parseFloat(document.getElementById('wdAmount').value);
+          const addr = document.getElementById('wdAddress').value.trim();
+          if (!amount || !addr) return toast('Заполните все поля', 'error');
+          if (amount > window.currentBalance) return toast('Недостаточно средств', 'error');
+          btn.disabled = true;
+          btn.textContent = '...';
+          try {
+            const r = await fetch('/auth/request-withdraw', {
+              method: 'POST',
+              headers: {'Content-Type': 'application/json'},
+              body: JSON.stringify({amount: amount, address: addr})
+            });
+            if (r.ok) {
+              btn.closest('.add-check-backdrop').remove();
+              toast('Заявка на вывод отправлена', 'success');
+              loadFinance();
+            } else {
+              const d = await r.json().catch(() => ({}));
+              toast(d.detail || 'Ошибка', 'error');
+              btn.disabled = false;
+              btn.textContent = 'Вывести';
+            }
+          } catch(e) {
+            toast('Ошибка сети', 'error');
+            btn.disabled = false;
+            btn.textContent = 'Вывести';
+          }
+        };
+
+        // ═══ Мобильное меню ═══
+        var body = document.body;
+        var toggle = document.getElementById('sidebarToggle');
+        var closeBtn = document.getElementById('sidebarClose');
+        var overlay = document.getElementById('sidebarOverlay');
+        function close() { body.classList.remove('sidebar-open'); }
+        if (toggle) toggle.addEventListener('click', () => body.classList.add('sidebar-open'));
+        if (closeBtn) closeBtn.addEventListener('click', close);
+        if (overlay) overlay.addEventListener('click', close);
+
+        var logoutBtn = document.getElementById('logoutBtn');
+        if (logoutBtn) logoutBtn.addEventListener('click', async function() {
+          await fetch('/auth/logout', { method: 'POST' });
+          window.location.href = '/';
+        });
+
+        (async function() {
+          try {
+            var r = await fetch('/auth/is-impersonating');
+            if (r.ok) {
+              var d = await r.json();
+              if (d.impersonating) {
+                document.getElementById('impersonateBanner').style.display = 'flex';
+                document.body.classList.add('has-impersonate-banner');
+              }
+            }
+          } catch(e) {}
+        })();
+
+        // Запуск
+        loadFinance();
+      })();
+
+      async function stopImpersonate() {
+        const r = await fetch('/auth/stop-impersonate', { method: 'POST' });
+        const data = await r.json();
+        if (data.redirect) window.location.href = data.redirect;
+      }
+      </script>
+    </div>
+  </main>
+</div>
+
+<script src="/static/js/rate-bar.js?v=117"></script>
+</body>
+</html>

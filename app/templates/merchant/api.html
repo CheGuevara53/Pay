@@ -1,0 +1,353 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0d0f">
+  <title>API Документация · API Merchant</title>
+  <link rel="stylesheet" href="/static/css/admin.css?v=107">
+  <script src="https://unpkg.com/htmx.org@1.9.12"></script>
+  <script>htmx.config.allowScriptTags = true;</script>
+</head>
+<body>
+<div id="htmx-progress"></div>
+{% include "_icons.html" %}
+{% set path = request.url.path %}
+
+<div id="impersonateBanner" class="impersonate-banner" style="display:none">
+  <div class="impersonate-text">
+    <svg class="icon"><use href="#i-shield"/></svg>
+    Вы вошли как мерчант. <b>Режим администратора</b>
+  </div>
+  <button onclick="stopImpersonate()" class="btn-primary">Вернуться в админку</button>
+</div>
+
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-header">
+      <div class="brand">API <span>Merchant</span></div>
+      <button class="sidebar-close" id="sidebarClose" type="button">
+        <svg class="icon"><use href="#i-x"/></svg>
+      </button>
+    </div>
+    <nav>
+      <a href="/merchant" class="{% if path == '/merchant' %}active{% endif %}" hx-get="/merchant" hx-target="#page-content" hx-select="#page-content" hx-swap="outerHTML show:window:top" hx-push-url="true">
+        <svg class="icon"><use href="#i-dashboard"/></svg><span>Обзор</span>
+      </a>
+      <a href="/merchant/api" class="{% if path == '/merchant/api' %}active{% endif %}" hx-get="/merchant/api" hx-target="#page-content" hx-select="#page-content" hx-swap="outerHTML show:window:top" hx-push-url="true">
+        <svg class="icon"><use href="#i-key"/></svg><span>API Документация</span>
+      </a>
+      <a href="/merchant/finance" class="{% if path == '/merchant/finance' %}active{% endif %}" hx-get="/merchant/finance" hx-target="#page-content" hx-select="#page-content" hx-swap="outerHTML show:window:top" hx-push-url="true">
+        <svg class="icon"><use href="#i-finance"/></svg><span>Финансы</span>
+      </a>
+      <a href="/merchant/orders" class="{% if path.startswith('/merchant/orders') %}active{% endif %}" hx-get="/merchant/orders" hx-target="#page-content" hx-select="#page-content" hx-swap="outerHTML show:window:top" hx-push-url="true">
+        <svg class="icon"><use href="#i-orders"/></svg><span>Заявки</span>
+      </a>
+    </nav>
+  </aside>
+
+  <div class="sidebar-overlay" id="sidebarOverlay"></div>
+
+  <main class="main">
+    <header class="topbar">
+      <button class="hamburger" id="sidebarToggle" type="button">
+        <svg class="icon"><use href="#i-menu"/></svg>
+      </button>
+      <div class="user">
+        <span class="email">{{ merchant.email }}</span>
+        <span class="role">merchant</span>
+        <button id="logoutBtn" class="btn-ghost btn-icon-text" type="button">
+          <svg class="icon"><use href="#i-logout"/></svg>
+          <span>Выйти</span>
+        </button>
+      </div>
+    </header>
+
+    <div class="rate-bar" id="rateBar"></div>
+<div id="page-content">
+
+    <div class="doc-layout">
+      <aside class="doc-sidebar">
+        <div class="doc-nav-group">
+          <div class="doc-nav-title">Начало работы</div>
+          <a href="#auth" class="doc-nav-link active">Аутентификация</a>
+          <a href="#keys" class="doc-nav-link">API Ключи</a>
+        </div>
+        <div class="doc-nav-group">
+          <div class="doc-nav-title">Методы</div>
+          <a href="#create-order" class="doc-nav-link">Создать заявку</a>
+          <a href="#get-order" class="doc-nav-link">Статус заявки</a>
+        </div>
+        <div class="doc-nav-group">
+          <div class="doc-nav-title">Интеграция</div>
+          <a href="#webhooks" class="doc-nav-link">Webhooks</a>
+        </div>
+      </aside>
+
+      <div class="doc-content">
+        <h1 class="doc-h1">API Документация</h1>
+        <p class="doc-lead">Интегрируйте прием платежей на ваш сайт за 5 минут. REST API, JSON, вебхуки.</p>
+
+        <section id="auth" class="doc-section">
+          <h2 class="doc-h2">Аутентификация</h2>
+          <p>Все запросы к API должны содержать заголовок <code>Authorization</code> с вашим секретным ключом.</p>
+          <div class="code-block">
+            <div class="code-header"><span>HTTP Header</span></div>
+            <pre><code>Authorization: Bearer pk_live_your_secret_key_here</code></pre>
+          </div>
+          <div class="doc-alert">
+            <svg class="icon"><use href="#i-alert"/></svg>
+            <div>Никогда не передавайте секретный ключ на фронтенд (в браузер). Используйте его только на сервере.</div>
+          </div>
+        </section>
+
+        <section id="keys" class="doc-section">
+          <h2 class="doc-h2">Ваши API Ключи</h2>
+          <p>Ключи используются для подписи запросов. Сгенерируйте новый ключ, если старый был скомпрометирован.</p>
+          <div class="api-key-box">
+            <div class="api-key-label">Ваш API Ключ</div>
+            <div class="api-key-value" id="apiKeyValue">pk_live_xxxxxxxxxxxxxxxxxxxxxxxx</div>
+            <button class="btn-primary btn-sm" onclick="generateKey()">
+              <svg class="icon"><use href="#i-refresh"/></svg> Сгенерировать новый
+            </button>
+          </div>
+        </section>
+
+        <section id="create-order" class="doc-section">
+          <h2 class="doc-h2">Создать заявку</h2>
+          <p>Создает новую заявку на прием платежей. Система автоматически подберет реквизиты трейдеров.</p>
+          <div class="doc-endpoint">
+            <span class="method post">POST</span>
+            <span class="path">/api/v1/orders</span>
+          </div>
+
+          <div class="doc-tabs">
+            <button class="doc-tab active" onclick="switchTab(event, 'curl-create')">cURL</button>
+            <button class="doc-tab" onclick="switchTab(event, 'py-create')">Python</button>
+            <button class="doc-tab" onclick="switchTab(event, 'js-create')">Node.js</button>
+          </div>
+
+          <div id="curl-create" class="code-block tab-content active">
+            <div class="code-header"><span>Request</span></div>
+            <pre><code>curl -X POST https://api.yoursite.com/v1/orders \\
+  -H "Authorization: Bearer pk_live_..." \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "amount": 5000.90,
+    "currency": "RUB",
+    "method": "SBP",
+    "checks_count": 5,
+    "external_id": "order_12345"
+  }'</code></pre>
+          </div>
+          <div id="py-create" class="code-block tab-content">
+            <div class="code-header"><span>Python (requests)</span></div>
+            <pre><code>import requests
+
+url = "https://api.yoursite.com/v1/orders"
+headers = {"Authorization": "Bearer pk_live_..."}
+data = {
+    "amount": 5000.90,
+    "currency": "RUB",
+    "method": "SBP",
+    "checks_count": 5,
+    "external_id": "order_12345"
+}
+response = requests.post(url, json=data, headers=headers)
+print(response.json())</code></pre>
+          </div>
+          <div id="js-create" class="code-block tab-content">
+            <div class="code-header"><span>Node.js (axios)</span></div>
+            <pre><code>const axios = require('axios');
+
+axios.post('https://api.yoursite.com/v1/orders', {
+  amount: 5000.90,
+  currency: 'RUB',
+  method: 'SBP',
+  checks_count: 5,
+  external_id: 'order_12345'
+}, {
+  headers: { 'Authorization': 'Bearer pk_live_...' }
+}).then(res => console.log(res.data));</code></pre>
+          </div>
+
+          <h3 class="doc-h3">Параметры запроса</h3>
+          <table class="doc-table">
+            <thead>
+              <tr><th>Параметр</th><th>Тип</th><th>Описание</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>amount</code></td><td>number</td><td>Сумма в рублях (5000.90 = 5000 рублей 90 копеек)</td></tr>
+              <tr><td><code>currency</code></td><td>string</td><td>Валюта (RUB)</td></tr>
+              <tr><td><code>method</code></td><td>string</td><td>Метод (SBP, CARD)</td></tr>
+              <tr><td><code>checks_count</code></td><td>integer</td><td>На сколько чеков разбить заявку</td></tr>
+              <tr><td><code>external_id</code></td><td>string</td><td>Ваш ID заявки (для связи)</td></tr>
+            </tbody>
+          </table>
+
+          <h3 class="doc-h3">Ответ (200 OK)</h3>
+          <div class="code-block">
+            <pre><code>{
+  "id": "5501",
+  "status": "pending",
+  "amount": 5000.90,
+  "payment_url": "https://yoursite.com/pay/5501",
+  "created_at": "2026-11-11T20:00:00Z"
+}</code></pre>
+          </div>
+        </section>
+
+        <section id="get-order" class="doc-section">
+          <h2 class="doc-h2">Статус заявки</h2>
+          <p>Возвращает текущий статус и детали заявки.</p>
+          <div class="doc-endpoint">
+            <span class="method get">GET</span>
+            <span class="path">/api/v1/orders/{id}</span>
+          </div>
+          <div class="code-block">
+            <pre><code>curl -X GET https://api.yoursite.com/v1/orders/5501 \\
+  -H "Authorization: Bearer pk_live_..."</code></pre>
+          </div>
+        </section>
+
+        <section id="webhooks" class="doc-section">
+          <h2 class="doc-h2">Webhooks (Уведомления)</h2>
+          <p>Мы отправим POST-запрос на ваш сервер, когда статус заявки изменится (успех, отмена, ошибка).</p>
+          
+          <h3 class="doc-h3">События</h3>
+          <ul class="doc-list">
+            <li><code>order.paid</code> — чек успешно оплачен</li>
+            <li><code>order.canceled</code> — заявка отменена</li>
+            <li><code>order.expired</code> — истекло время ожидания</li>
+          </ul>
+
+          <h3 class="doc-h3">Пример полезной нагрузки</h3>
+          <div class="code-block">
+            <pre><code>{
+  "event": "order.paid",
+  "data": {
+    "order_id": "5501",
+    "status": "success",
+    "amount": 5000.90,
+    "external_id": "order_12345"
+  }
+}</code></pre>
+          </div>
+        </section>
+
+      </div>
+    </div>
+  </div>
+</main>
+</div>
+
+<script>
+  // Мобильное меню и логика
+  (function(){
+    var body = document.body;
+    var toggle = document.getElementById('sidebarToggle');
+    var closeBtn = document.getElementById('sidebarClose');
+    var overlay = document.getElementById('sidebarOverlay');
+    function close() { body.classList.remove('sidebar-open'); }
+    if (toggle) toggle.addEventListener('click', () => body.classList.add('sidebar-open'));
+    if (closeBtn) closeBtn.addEventListener('click', close);
+    if (overlay) overlay.addEventListener('click', close);
+    
+    document.getElementById('logoutBtn').addEventListener('click', async function(){
+      await fetch('/auth/logout', { method: 'POST' });
+      window.location.href = '/';
+    });
+
+    // Скроллспай
+    const sections = document.querySelectorAll('.doc-section');
+    const navLinks = document.querySelectorAll('.doc-nav-link');
+    window.addEventListener('scroll', () => {
+      let current = '';
+      sections.forEach(section => {
+        const sectionTop = section.offsetTop;
+        if (scrollY >= sectionTop - 100) { current = section.getAttribute('id'); }
+      });
+      navLinks.forEach(link => {
+        link.classList.remove('active');
+        if (link.getAttribute('href') === '#' + current) { link.classList.add('active'); }
+      });
+    });
+
+    navLinks.forEach(link => {
+      link.addEventListener('click', (e) => {
+        e.preventDefault();
+        const target = document.querySelector(link.getAttribute('href'));
+        if (target) { window.scrollTo({ top: target.offsetTop - 80, behavior: 'smooth' }); }
+      });
+    });
+
+    // Табы
+    window.switchTab = function(e, tabId) {
+      const parent = e.target.closest('.doc-section');
+      parent.querySelectorAll('.doc-tab').forEach(t => t.classList.remove('active'));
+      parent.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+      e.target.classList.add('active');
+      document.getElementById(tabId).classList.add('active');
+    };
+
+    // Генерация ключа
+    window.generateKey = function() {
+      const chars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+      let key = 'pk_live_';
+      for (let i = 0; i < 32; i++) key += chars[Math.floor(Math.random() * chars.length)];
+      document.getElementById('apiKeyValue').textContent = key;
+      const toast = document.createElement('div');
+      toast.className = 'toast-success';
+      toast.innerHTML = '<svg class="icon"><use href="#i-check"/></svg> Новый ключ сгенерирован';
+      document.body.appendChild(toast);
+      setTimeout(() => toast.remove(), 2500);
+    };
+
+    // Проверка имперсонации
+    async function checkImpersonation() {
+      try {
+        var r = await fetch('/auth/is-impersonating');
+        if (r.ok) {
+          var d = await r.json();
+          if (d.impersonating) {
+            document.getElementById('impersonateBanner').style.display = 'flex';
+            document.body.classList.add('has-impersonate-banner');
+          }
+        }
+      } catch(e){}
+    }
+    checkImpersonation();
+  })();
+
+  async function stopImpersonate() {
+    const r = await fetch('/auth/stop-impersonate', { method: 'POST' });
+    const data = await r.json();
+    if (data.redirect) window.location.href = data.redirect;
+  }
+</script>
+<script src="/static/js/rate-bar.js?v=62"></script>
+  <script src="/static/js/sidebar-active.js?v=74"></script>
+  <script src="/static/js/custom-select.js?v=89"></script>
+
+<script id="htmxScriptRerunUser">
+  // Перевыполняем inline-скрипты внутри #page-content после HTMX-подгрузки
+  document.addEventListener('htmx:afterSwap', function(evt) {
+    const content = document.getElementById('page-content');
+    if (!content) return;
+    
+    // Удаляем старые скрипты (из предыдущей подгрузки), чтобы не было дублей
+    content.querySelectorAll('script[data-htmx-rerun="true"]').forEach(s => s.remove());
+    
+    // Находим все inline-скрипты внутри подгруженного контента и пересоздаём их
+    content.querySelectorAll('script:not([src])').forEach(function(oldScript) {
+      const newScript = document.createElement('script');
+      newScript.setAttribute('data-htmx-rerun', 'true');
+      // Копируем содержимое
+      newScript.textContent = oldScript.textContent;
+      oldScript.parentNode.replaceChild(newScript, oldScript);
+    });
+  });
+</script>
+
+</body>
+</html>

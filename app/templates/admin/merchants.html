@@ -1,0 +1,276 @@
+{% extends "admin/base.html" %}
+{% block title %}Мерчанты{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1 class="page-title">Мерчанты</h1>
+  
+</div>
+
+<div id="createBox" class="panel" hidden>
+  <h3>Новый мерчант</h3>
+  <form id="createForm" class="form-grid">
+    <label><span>Email (логин)*</span><input name="email" type="email" required></label>
+    <label><span>Имя*</span><input name="name" required maxlength="255"></label>
+    <label><span>Компания</span><input name="company_name" maxlength="255"></label>
+
+    <label class="custom-checkbox-label">
+      <input type="checkbox" name="generate_password" checked id="chkGenPass">
+      <span class="custom-checkbox-box"><svg class="icon"><use href="#i-check"/></svg></span>
+      <span>Сгенерировать пароль автоматически</span>
+    </label>
+    <label id="passwordField" style="display: none;">
+      <span>Пароль (мин. 8 символов)</span>
+      <input name="password" type="text" minlength="8" maxlength="256" autocomplete="new-password">
+    </label>
+
+    <div class="form-actions">
+      <button type="submit" class="btn-primary">Создать</button>
+      <button type="button" id="btnCancel" class="btn-ghost">Отмена</button>
+    </div>
+    <div id="formError" class="error" hidden></div>
+  </form>
+</div>
+
+<div id="passwordBox" class="panel panel-success" hidden>
+  <div class="success-header">
+    <div class="success-icon"><svg class="icon"><use href="#i-check"/></svg></div>
+    <h3>Мерчант создан</h3>
+  </div>
+  <p class="success-desc">Пароль показывается <b>один раз</b>. Скопируйте и передайте мерчанту.</p>
+  <div class="password-display">
+    <code id="generatedPassword"></code>
+    <button id="btnCopy" type="button" class="btn-primary btn-sm">
+      <svg class="icon"><use href="#i-copy"/></svg> Копировать
+    </button>
+  </div>
+  <p class="hint">Логин: <strong id="createdEmail"></strong></p>
+</div>
+
+<div class="toolbar">
+  <input id="searchInput" type="search" placeholder="Поиск по email / имени / компании…" class="search-input">
+  <select id="statusFilter" class="select-input">
+    <option value="">Все статусы</option>
+    <option value="active">Активные</option>
+    <option value="blocked">Заблокированные</option>
+  </select>
+  <button id="btnAdd" class="btn-primary btn-create-responsive" title="Создать мерчанта">
+      <svg class="icon"><use href="#i-plus"/></svg>
+      <span class="btn-text">Создать мерчанта</span>
+    </button>
+</div>
+
+<div class="table-wrap"><table class="data-table">
+  <thead>
+    <tr>
+      <th>ID</th><th>Email</th><th>Имя</th><th>Компания</th>
+      <th>Статус</th><th>KYC</th><th>Создан</th><th style="text-align:right">Действия</th>
+    </tr>
+  </thead>
+  <tbody id="tbody">
+    <tr><td colspan="8" class="empty">Загрузка…</td></tr>
+  </tbody>
+</table></div>
+
+<script>
+(function() {
+  const $ = (s) => document.querySelector(s);
+  const createBox = $('#createBox');
+  const createForm = $('#createForm');
+  const passwordBox = $('#passwordBox');
+  const chkGenPass = $('#chkGenPass');
+  const passwordField = $('#passwordField');
+  const formError = $('#formError');
+  const tbody = $('#tbody');
+  const searchInput = $('#searchInput');
+  const statusFilter = $('#statusFilter');
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  }
+
+  function togglePasswordField() {
+    if (chkGenPass.checked) {
+      passwordField.style.display = 'none';
+      const inp = passwordField.querySelector('input');
+      if (inp) inp.value = '';
+    } else {
+      passwordField.style.display = 'flex';
+      const inp = passwordField.querySelector('input');
+      if (inp) setTimeout(() => inp.focus(), 50);
+    }
+  }
+  if (chkGenPass) {
+    chkGenPass.addEventListener('change', togglePasswordField);
+    togglePasswordField();
+  }
+
+  if ($('#btnAdd')) {
+    $('#btnAdd').addEventListener('click', () => {
+      createBox.hidden = false;
+      passwordBox.hidden = true;
+      createForm.reset();
+      if (chkGenPass) {
+        chkGenPass.checked = true;
+        togglePasswordField();
+      }
+      formError.hidden = true;
+    });
+  }
+
+  if ($('#btnCancel')) {
+    $('#btnCancel').addEventListener('click', () => { createBox.hidden = true; });
+  }
+
+  if (createForm) {
+    createForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      formError.hidden = true;
+      const fd = new FormData(createForm);
+      const generate = chkGenPass.checked;
+      const body = {
+        email: fd.get('email'),
+        name: fd.get('name'),
+        company_name: fd.get('company_name') || null,
+        generate_password: generate,
+        password: generate ? null : (fd.get('password') || null),
+      };
+      if (!generate && !body.password) {
+        formError.textContent = 'Введите пароль или включите автогенерацию';
+        formError.hidden = false;
+        return;
+      }
+      const r = await fetch('/admin/api/merchants', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(body),
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        formError.textContent = ({
+          email_taken: 'Email уже занят',
+          'missing_permission:merchants.write': 'Нет прав',
+        })[data.detail] || (data.detail || 'Ошибка');
+        formError.hidden = false;
+        return;
+      }
+      createBox.hidden = true;
+      passwordBox.hidden = false;
+      $('#createdEmail').textContent = data.email;
+      if (data.generated_password) {
+        $('#generatedPassword').textContent = data.generated_password;
+        $('#btnCopy').hidden = false;
+      } else {
+        $('#generatedPassword').textContent = '(задан вручную)';
+        $('#btnCopy').hidden = true;
+      }
+      await loadList();
+    });
+  }
+
+  if ($('#btnCopy')) {
+    $('#btnCopy').addEventListener('click', async () => {
+      const text = $('#generatedPassword').textContent;
+      try { await navigator.clipboard.writeText(text); }
+      catch {
+        const ta = document.createElement('textarea');
+        ta.value = text; document.body.appendChild(ta);
+        ta.select(); document.execCommand('copy'); ta.remove();
+      }
+      $('#btnCopy').textContent = 'Скопировано ✓';
+      setTimeout(() => { $('#btnCopy').textContent = 'Копировать'; }, 1500);
+    });
+  }
+
+  async function loadList() {
+    const params = new URLSearchParams();
+    const q = searchInput ? searchInput.value.trim() : '';
+    const st = statusFilter ? statusFilter.value : '';
+    if (q) params.set('q', q);
+    if (st) params.set('status', st);
+    const r = await fetch('/admin/api/merchants?' + params.toString());
+    if (!r.ok) { tbody.innerHTML = '<tr><td colspan="8" class="empty">Ошибка загрузки</td></tr>'; return; }
+    const data = await r.json();
+    if (!data.items.length) {
+      tbody.innerHTML = '<tr><td colspan="8" class="empty">Пока нет мерчантов</td></tr>';
+      return;
+    }
+    tbody.innerHTML = data.items.map(m => `
+      <tr>
+        <td>${m.id}</td>
+        <td>${esc(m.email)}</td>
+        <td>${esc(m.name)}</td>
+        <td>${esc(m.company_name || '—')}</td>
+        <td><span class="badge badge-${m.status}">${esc(m.status)}</span></td>
+        <td><span class="badge badge-kyc-${m.kyc_status}">${esc(m.kyc_status)}</span></td>
+        <td>${m.created_at ? new Date(m.created_at).toLocaleString('ru-RU') : '—'}</td>
+        <td class="row-actions">
+          <div class="dropdown">
+            <button class="btn-icon dropdown-toggle" onclick="toggleDropdown(this, event, '${m.id}')">
+              <svg class="icon"><use href="#i-more-vertical"/></svg>
+            </button>
+            <div class="dropdown-menu" id="dropdown-${m.id}">
+              ${m.status === 'active' ? `<button class="dropdown-item" data-act="impersonate" data-type="merchant" data-id="${m.id}"><svg class="icon"><use href="#i-impersonate"/></svg> Войти как</button>` : ''}
+              <button class="dropdown-item" data-act="rates" data-type="merchant" data-id="${m.id}" data-email="${m.email}"><svg class="icon"><use href="#i-settings"/></svg> Настроить</button>
+              <button class="dropdown-item" data-act="reset" data-id="${m.id}"><svg class="icon"><use href="#i-key"/></svg> Сбросить пароль</button>
+              <div class="dropdown-divider"></div>
+              ${m.status === 'active'
+                ? `<button class="dropdown-item btn-danger" data-act="block" data-id="${m.id}"><svg class="icon"><use href="#i-lock"/></svg> Заблокировать</button>`
+                : `<button class="dropdown-item btn-success" data-act="unblock" data-id="${m.id}"><svg class="icon"><use href="#i-unlock"/></svg> Разблокировать</button>`}
+            </div>
+          </div>
+        </td>
+      </tr>
+    `).join('');
+  }
+
+  if (tbody) {
+    tbody.addEventListener('click', async (e) => {
+      const btn = e.target.closest('button[data-act]');
+      if (!btn) return;
+      const id = btn.dataset.id;
+      const act = btn.dataset.act;
+      
+      // Закрываем все меню
+      document.querySelectorAll('.dropdown-menu.show').forEach(m => m.classList.remove('show'));
+
+      if (act === 'rates') return;
+      if (act === 'impersonate') {
+        const r = await fetch(`/admin/api/impersonate/${btn.dataset.type}/${id}`, { method: 'POST' });
+        const data = await r.json();
+        if (r.ok && data.redirect) { window.location.href = data.redirect; }
+        else { alert('Ошибка: ' + (data.detail || 'неизвестно')); }
+        return;
+      }
+      if (act === 'reset') {
+        if (!confirm('Сбросить пароль? Старый перестанет работать.')) return;
+        const r = await fetch(`/admin/api/merchants/${id}/reset-password`, { method: 'POST' });
+        const data = await r.json();
+        if (r.ok) {
+          passwordBox.hidden = false;
+          $('#createdEmail').textContent = '(пароль сброшен)';
+          $('#generatedPassword').textContent = data.generated_password;
+          $('#btnCopy').hidden = false;
+        }
+        return;
+      }
+      if (!confirm(act === 'block' ? 'Заблокировать мерчанта?' : 'Разблокировать мерчанта?')) return;
+      const r = await fetch(`/admin/api/merchants/${id}/${act}`, { method: 'POST' });
+      if (r.ok) await loadList();
+    });
+  }
+
+  let searchTimer;
+  if (searchInput) {
+    searchInput.addEventListener('input', () => {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(loadList, 250);
+    });
+  }
+  if (statusFilter) {
+    statusFilter.addEventListener('change', loadList);
+  }
+
+  if (tbody) loadList();
+
+})();
+</script>
+{% endblock %}

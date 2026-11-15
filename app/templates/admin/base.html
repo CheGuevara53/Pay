@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0f17">
+  <title>{% block title %}Admin{% endblock %} · API</title>
+  <link rel="stylesheet" href="/static/css/admin.css?v=123">
+  <script src="https://unpkg.com/htmx.org@1.9.12"></script>
+  <script>htmx.config.allowScriptTags = false; // Мы выполняем скрипты вручную</script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+<div id="htmx-progress"></div>
+{% include "_icons.html" %}
+{% set path = request.url.path %}
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-header">
+      <div class="brand">API <span>Admin</span></div>
+      <button class="sidebar-close" id="sidebarClose" type="button" aria-label="Закрыть меню">
+        <svg class="icon"><use href="#i-x"/></svg>
+      </button>
+    </div>
+    <nav>
+      <a href="/admin" hx-get="/admin" hx-target="#page-content" hx-select="#page-content" hx-swap="outerHTML show:window:top" hx-push-url="true" class="{% if path == '/admin' %}active{% endif %}">
+        <svg class="icon"><use href="#i-dashboard"/></svg><span>Дашборд</span>
+      </a>
+      <a href="/admin/merchants" hx-get="/admin/merchants" hx-target="#page-content" hx-select="#page-content" hx-swap="outerHTML show:window:top" hx-push-url="true" class="{% if path.startswith('/admin/merchants') %}active{% endif %}">
+        <svg class="icon"><use href="#i-merchants"/></svg><span>Мерчанты</span>
+      </a>
+      <a href="/admin/traders" hx-get="/admin/traders" hx-target="#page-content" hx-select="#page-content" hx-swap="outerHTML show:window:top" hx-push-url="true" class="{% if path.startswith('/admin/traders') %}active{% endif %}">
+        <svg class="icon"><use href="#i-traders"/></svg><span>Трейдеры</span>
+      </a>
+      <a href="/admin/orders" class="disabled">
+        <svg class="icon"><use href="#i-orders"/></svg><span>Заявки</span>
+      </a>
+      <a href="/admin/disputes" class="disabled">
+        <svg class="icon"><use href="#i-disputes"/></svg><span>Споры</span>
+      </a>
+      <a href="/admin/finance" class="{% if path.startswith('/admin/finance') %}active{% endif %}" hx-get="/admin/finance" hx-target="#page-content" hx-select="#page-content" hx-swap="outerHTML show:window:top" hx-push-url="true">
+        <svg class="icon"><use href="#i-finance"/></svg><span>Финансы</span>
+      <span class="sidebar-badge" id="financeBadge">0</span>
+      </a>
+      <a href="/admin/rates" hx-get="/admin/rates" hx-target="#page-content" hx-select="#page-content" hx-swap="outerHTML show:window:top" hx-push-url="true" class="{% if path.startswith('/admin/rates') %}active{% endif %}">
+        <svg class="icon"><use href="#i-rates"/></svg><span>Курсы</span>
+      </a>
+      <a href="/admin/settings" class="{% if path.startswith('/admin/settings') %}active{% endif %}" hx-get="/admin/settings" hx-target="#page-content" hx-select="#page-content" hx-swap="outerHTML show:window:top" hx-push-url="true">
+        <svg class="icon"><use href="#i-settings"/></svg><span>Настройки</span>
+      </a>
+      <a href="/admin/staff" class="disabled">
+        <svg class="icon"><use href="#i-staff"/></svg><span>Персонал</span>
+      </a>
+      <a href="/admin/audit" class="disabled">
+        <svg class="icon"><use href="#i-audit"/></svg><span>Аудит</span>
+      </a>
+    </nav>
+  </aside>
+
+  <div class="sidebar-overlay" id="sidebarOverlay"></div>
+
+  <main class="main">
+    <header class="topbar">
+      <button class="hamburger" id="sidebarToggle" type="button" aria-label="Открыть меню">
+        <svg class="icon"><use href="#i-menu"/></svg>
+      </button>
+      <div class="user">
+        <span class="email">{{ staff.email }}</span>
+        <span class="role">{{ staff.role }}</span>
+        <button id="logoutBtn" class="btn-ghost btn-icon-text" type="button">
+          <svg class="icon"><use href="#i-logout"/></svg>
+          <span>Выйти</span>
+        </button>
+      </div>
+    </header>
+    <div class="rate-bar" id="rateBar"></div>
+    <div id="page-content">
+{% block content %}{% endblock %}
+</div>
+  </main>
+</div>
+
+<script>
+  (function(){
+    var body = document.body;
+    var toggle = document.getElementById('sidebarToggle');
+    var closeBtn = document.getElementById('sidebarClose');
+    var overlay = document.getElementById('sidebarOverlay');
+    function close() { body.classList.remove('sidebar-open'); }
+    function open() { body.classList.add('sidebar-open'); }
+    if (toggle) toggle.addEventListener('click', open);
+    if (closeBtn) closeBtn.addEventListener('click', close);
+    if (overlay) overlay.addEventListener('click', close);
+    document.querySelectorAll('.sidebar nav a:not(.disabled)').forEach(function(a){
+      a.addEventListener('click', function(){
+        if (window.innerWidth < 1024) close();
+      });
+    });
+    window.addEventListener('resize', function(){
+      if (window.innerWidth >= 1024) close();
+    });
+    document.getElementById('logoutBtn').addEventListener('click', async function(){
+      await fetch('/auth/logout', { method: 'POST' });
+      window.location.href = '/';
+    });
+  })();
+</script>
+<script src="/static/js/rate-bar.js"></script>
+<script src="/static/js/rates-modal.js?v=79"></script>
+  <script src="/static/js/sidebar-active.js?v=74"></script>
+  <script src="/static/js/dropdown.js?v=71"></script>
+  <script src="/static/js/custom-select.js?v=89"></script>
+
+
+
+
+
+<!-- Глобальная система уведомлений -->
+<div id="toastContainer" style="position: fixed; bottom: 24px; right: 24px; z-index: 100000; display: flex; flex-direction: column; gap: 10px; pointer-events: none;"></div>
+<script>
+  window.showToast = function(message, type = 'success') {
+    const container = document.getElementById('toastContainer');
+    if (!container) return;
+    
+    const toast = document.createElement('div');
+    // Стили инлайн, чтобы работало даже без CSS
+    toast.style.cssText = `
+      background: #14171a;
+      border: 1px solid ${type === 'success' ? '#10b981' : '#ef4444'};
+      color: #eef1f4;
+      padding: 12px 18px;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 500;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.6);
+      pointer-events: auto;
+      animation: toastSlideIn 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+      max-width: 400px;
+      word-break: break-word;
+    `;
+    
+    const icon = type === 'success' 
+      ? '<svg class="icon" style="color:#10b981; width:18px; height:18px; flex-shrink:0;"><use href="#i-check"/></svg>'
+      : '<svg class="icon" style="color:#ef4444; width:18px; height:18px; flex-shrink:0;"><use href="#i-alert"/></svg>';
+      
+    toast.innerHTML = icon + '<span>' + message + '</span>';
+    container.appendChild(toast);
+
+    // Автоудаление через 3.5 сек
+    setTimeout(() => {
+      toast.style.animation = 'toastSlideOut 0.3s ease-in forwards';
+      setTimeout(() => toast.remove(), 300);
+    }, 3500);
+  };
+</script>
+<style>
+  @keyframes toastSlideIn {
+    from { opacity: 0; transform: translateX(30px); }
+    to { opacity: 1; transform: translateX(0); }
+  }
+  @keyframes toastSlideOut {
+    from { opacity: 1; transform: translateX(0); }
+    to { opacity: 0; transform: translateX(30px); }
+  }
+</style>
+
+
+<script>
+  async function updateFinanceSidebarBadge() {
+    try {
+      const r = await fetch('/admin/api/finance-requests');
+      if (!r.ok) return;
+      const data = await r.json();
+      
+      // Считаем только pending (в ожидании)
+      const pendingDeposits = (data.deposits || []).filter(d => d.status === 'pending').length;
+      const pendingWithdrawals = (data.withdrawals || []).filter(w => w.status === 'pending').length;
+      const total = pendingDeposits + pendingWithdrawals;
+      
+      const badge = document.getElementById('financeBadge');
+      if (badge) {
+        if (total > 0) {
+          badge.textContent = total;
+          badge.style.display = 'inline-block';
+        } else {
+          badge.style.display = 'none';
+        }
+      }
+    } catch(e) {}
+  }
+
+  // Запускаем при загрузке страницы
+  document.addEventListener('DOMContentLoaded', updateFinanceSidebarBadge);
+  
+  // Обновляем при каждой HTMX-подгрузке
+  document.addEventListener('htmx:afterSwap', updateFinanceSidebarBadge);
+  
+  // И каждые 30 секунд
+  setInterval(updateFinanceSidebarBadge, 30000);
+</script>
+
+
+
+
+
+
+<script id="adminHtmxScriptRerun">
+(function() {
+  document.addEventListener('htmx:load', function(evt) {
+    const elt = evt.detail.elt;
+    if (!elt || !elt.querySelectorAll) return;
+    elt.querySelectorAll('script:not([src])').forEach(function(old) {
+      const neu = document.createElement('script');
+      neu.textContent = old.textContent;
+      old.parentNode.replaceChild(neu, old);
+    });
+  });
+})();
+</script>
+
+</body>
+</html>

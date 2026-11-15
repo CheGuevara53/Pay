@@ -1,0 +1,45 @@
+{% extends "admin/base.html" %}
+{% block title %}Дашборд{% endblock %}
+
+{% block content %}
+<h1 class="page-title">Дашборд</h1>
+
+<div class="cards">
+  <div class="card">
+    <div class="card-label">Персонал</div>
+    <div class="card-value" id="staff_total">—</div>
+  </div>
+  <div class="card">
+    <div class="card-label">Действий в аудите (сегодня)</div>
+    <div class="card-value" id="audit_today">—</div>
+  </div>
+  <div class="card">
+    <div class="card-label">Мерчанты</div>
+    <div class="card-value" id="merchants_total">—</div>
+  </div>
+  <div class="card">
+    <div class="card-label">Трейдеры</div>
+    <div class="card-value" id="traders_total">—</div>
+  </div>
+  <div class="card">
+    <div class="card-label">Открытые споры</div>
+    <div class="card-value" id="open_disputes">—</div>
+  </div>
+  <div class="card">
+    <div class="card-label">Выводы на модерации</div>
+    <div class="card-value" id="payouts_pending">—</div>
+  </div>
+</div>
+
+<script>
+  (async () => {
+    const r = await fetch('/admin/api/dashboard/stats');
+    if (!r.ok) return;
+    const d = await r.json();
+    for (const k of Object.keys(d)) {
+      const el = document.getElementById(k);
+      if (el) el.textContent = d[k];
+    }
+  })();
+</script>
+{% endblock %}

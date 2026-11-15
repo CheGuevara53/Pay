@@ -1,0 +1,113 @@
+{% extends "admin/base.html" %}
+{% block title %}Трейдеры{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <h1 class="page-title">Трейдеры</h1>
+  <button id="btnAdd" class="btn-primary"><svg class="icon"><use href="#i-plus"/></svg><span>Создать трейдера</span></button>
+</div>
+
+<div id="createBox" class="panel" hidden>
+  <h3>Новый трейдер</h3>
+  <form id="createForm" class="form-grid">
+    <label>
+      <span>Email (логин)*</span>
+      <input name="email" type="email" required>
+    </label>
+    <label>
+      <span>Имя*</span>
+      <input name="name" required maxlength="255">
+    </label>
+
+    <label class="custom-checkbox-label">
+      <input type="checkbox" name="generate_password" checked id="chkGenPass">
+      <span class="custom-checkbox-box">
+        <svg class="icon"><use href="#i-check"/></svg>
+      </span>
+      <span>Сгенерировать пароль автоматически</span>
+    </label>
+    <label id="passwordField" style="display: none;">
+      <span>Пароль (мин. 8 символов)</span>
+      <input name="password" type="text" minlength="8" maxlength="256" autocomplete="new-password">
+    </label>
+
+    <div class="form-actions">
+      <button type="submit" class="btn-primary">Создать</button>
+      <button type="button" id="btnCancel" class="btn-ghost">Отмена</button>
+    </div>
+    <div id="formError" class="error" hidden></div>
+  </form>
+</div>
+
+<div id="passwordBox" class="panel panel-success" hidden>
+  <div class="success-header">
+    <div class="success-icon">
+      <svg class="icon"><use href="#i-check"/></svg>
+    </div>
+    <h3>Трейдер создан</h3>
+  </div>
+  <p class="success-desc">Пароль показывается <b>один раз</b>. Скопируйте и передайте трейдеру.</p>
+  <div class="password-display">
+    <code id="generatedPassword"></code>
+    <button id="btnCopy" type="button" class="btn-primary btn-sm">
+      <svg class="icon"><use href="#i-copy"/></svg> Копировать
+    </button>
+  </div>
+  <p class="hint">Логин: <strong id="createdEmail"></strong></p>
+</div>
+      </td>
+    </tr>
+  `).join('');
+}
+
+tbody.addEventListener('click', async (e) => {
+  const btn = e.target.closest('button[data-act]');
+  if (!btn) return;
+  const id = btn.dataset.id;
+  const act = btn.dataset.act;
+
+  // Закрываем все открытые дропдауны при клике на пункт меню
+  document.querySelectorAll('.dropdown-menu.show').forEach(m => m.classList.remove('show'));
+
+  // ВАЖНО: не проваливаемся в block/unblock для этих действий
+  if (act === 'rates') return;
+  if (act === 'impersonate') {
+    const r = await fetch(`/admin/api/impersonate/${btn.dataset.type}/${id}`, { method: 'POST' });
+    const data = await r.json();
+    if (r.ok && data.redirect) {
+      window.location.href = data.redirect;
+    } else {
+      alert('Ошибка: ' + (data.detail || 'неизвестно'));
+    }
+    return;
+  }
+
+  if (act === 'reset') {
+    if (!confirm('Сбросить пароль? Старый перестанет работать.')) return;
+    const r = await fetch(`/admin/api/traders/${id}/reset-password`, { method: 'POST' });
+    const data = await r.json();
+    if (r.ok) {
+      passwordBox.hidden = false;
+      $('#createdEmail').textContent = '(пароль сброшен)';
+      $('#generatedPassword').textContent = data.generated_password;
+      $('#btnCopy').hidden = false;
+    }
+    return;
+  }
+
+  if (!confirm(act === 'block' ? 'Заблокировать трейдера?' : 'Разблокировать трейдера?')) return;
+  const r = await fetch(`/admin/api/traders/${id}/${act}`, { method: 'POST' });
+  if (r.ok) await loadList();
+});
+
+let searchTimer;
+searchInput.addEventListener('input', () => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(loadList, 250);
+});
+statusFilter.addEventListener('change', loadList);
+
+loadList();
+
+{% endblock %}
+</script>

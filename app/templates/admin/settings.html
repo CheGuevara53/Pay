@@ -1,0 +1,159 @@
+{% extends "admin/base.html" %}
+{% block title %}Настройки{% endblock %}
+{% block content %}
+{% include "_icons.html" %}
+<h1 class="page-title">Настройки</h1>
+
+<div class="panel">
+  <h3>Кошельки для пополнения (TRC20)</h3>
+  <p style="color:var(--text-2); font-size:13px; margin-bottom:16px;">Укажите адрес вашего USDT TRC20 кошелька. Мерчанты и трейдеры увидят его в разделе "Пополнить".</p>
+  
+  <div id="walletsList" style="margin-bottom: 20px; min-height: 50px;">
+    <div style="color:var(--text-2);font-size:13px;">Загрузка...</div>
+  </div>
+
+  <form id="addWalletForm" style="display:flex; gap:10px; align-items:flex-end;">
+    <label style="flex:1;"><span>Адрес TRC20</span><input type="text" id="walletAddress" placeholder="T..." required style="width:100%; background:var(--bg-0); border:1px solid var(--border-strong); border-radius:8px; padding:10px; color:var(--text-0);"></label>
+    <button type="submit" class="btn-primary" style="height: 40px;">Добавить</button>
+  </form>
+</div>
+
+<!-- Кастомное окно подтверждения -->
+<div class="add-check-backdrop" id="confirmModal" style="display:none; z-index: 10000;">
+  <div class="add-check-modal" style="max-width: 420px;">
+    <div class="add-check-head">
+      <div>
+        <h3 class="add-check-title" id="confirmTitle">Подтверждение</h3>
+      </div>
+      <button class="add-check-close" onclick="closeConfirmModal()" type="button">×</button>
+    </div>
+    <div class="add-check-body">
+      <p id="confirmText" style="color: var(--text-1); font-size: 14px; line-height: 1.6; margin: 0;">Вы уверены?</p>
+    </div>
+    <div class="add-check-actions">
+      <button type="button" class="btn-ghost" onclick="closeConfirmModal()">Отмена</button>
+      <button type="button" class="btn-primary" id="confirmActionBtn" style="background: var(--red); border-color: var(--red); color: #fff;">Удалить</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  // Переменные для модалки
+  let confirmCallback = null;
+
+  window.showConfirm = function(title, text, callback) {
+    document.getElementById('confirmTitle').textContent = title;
+    document.getElementById('confirmText').textContent = text;
+    confirmCallback = callback;
+    
+    const modal = document.getElementById('confirmModal');
+    modal.style.display = 'flex';
+    document.body.style.overflow = 'hidden';
+  };
+
+  window.closeConfirmModal = function() {
+    document.getElementById('confirmModal').style.display = 'none';
+    document.body.style.overflow = '';
+    confirmCallback = null;
+  };
+
+  document.getElementById('confirmActionBtn').addEventListener('click', function() {
+    if (confirmCallback) confirmCallback();
+    closeConfirmModal();
+  });
+
+  document.getElementById('confirmModal').addEventListener('click', function(e) {
+    if (e.target === this) closeConfirmModal();
+  });
+
+  // Загрузка кошельков
+  async function loadWallets() {
+    const list = document.getElementById('walletsList');
+    list.innerHTML = '<div style="color:var(--text-2);font-size:13px;">Загрузка...</div>';
+    
+    try {
+      const r = await fetch('/admin/api/wallets');
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      
+      const data = await r.json();
+      
+      if (!data || data.length === 0) {
+        list.innerHTML = '<div style="color:var(--text-2);font-size:13px;padding:10px 0;">Нет добавленных кошельков</div>';
+        return;
+      }
+      
+      list.innerHTML = data.map(w => `
+        <div style="display:flex; justify-content:space-between; align-items:center; background:var(--bg-1); padding:12px; border-radius:8px; border:1px solid var(--border); margin-bottom:8px; gap:12px;">
+          <div style="flex:1; min-width:0;">
+            <div style="font-weight:600; color:var(--text-0);">${w.currency} · ${w.network}</div>
+            <div style="font-family:monospace; font-size:13px; color:var(--text-1); word-break:break-all;">${w.address}</div>
+          </div>
+          <div style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
+            <span class="badge badge-active">Активен</span>
+            <button type="button" class="btn-icon btn-danger" onclick="deleteWallet(${w.id})" title="Удалить кошелёк">
+              <svg class="icon"><use href="#i-trash"/></svg>
+            </button>
+          </div>
+        </div>
+      `).join('');
+    } catch (err) {
+      console.error(err);
+      list.innerHTML = '<div style="color:var(--red);font-size:13px;padding:10px 0;">Ошибка загрузки кошельков</div>';
+    }
+  }
+
+  // Удаление кошелька (через кастомную модалку)
+  window.deleteWallet = function(id) {
+    showConfirm(
+      'Удалить кошелёк?', 
+      'Мерчанты больше не смогут пополнять на этот адрес. Действие нельзя отменить.',
+      async function() {
+        try {
+          const r = await fetch('/admin/api/wallets/' + id, { method: 'DELETE' });
+          if (r.ok) {
+            if (window.showToast) showToast('Кошелёк удалён', 'success');
+            await loadWallets();
+          } else {
+            const d = await r.json().catch(() => ({}));
+            if (window.showToast) showToast('Ошибка: ' + (d.detail || 'неизвестно'), 'error');
+            else alert('Ошибка: ' + (d.detail || 'неизвестно'));
+          }
+        } catch (e) {
+          if (window.showToast) showToast('Ошибка сети: ' + e.message, 'error');
+        }
+      }
+    );
+  };
+
+  // Добавление кошелька
+  document.getElementById('addWalletForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const addr = document.getElementById('walletAddress').value;
+    const btn = e.target.querySelector('button');
+    btn.disabled = true;
+    btn.textContent = '...';
+
+    try {
+      const r = await fetch('/admin/api/wallets', {
+        method: 'POST', headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({address: addr})
+      });
+      if (r.ok) {
+        document.getElementById('walletAddress').value = '';
+        if (window.showToast) showToast('Кошелёк добавлен', 'success');
+        await loadWallets();
+      } else {
+        if (window.showToast) showToast('Ошибка при добавлении', 'error');
+      }
+    } catch(err) {
+      if (window.showToast) showToast('Ошибка сети', 'error');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Добавить';
+    }
+  });
+
+  // Запуск
+  loadWallets();
+</script>
+{% endblock %}

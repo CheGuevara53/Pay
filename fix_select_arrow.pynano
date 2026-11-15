@@ -1,0 +1,79 @@
+from pathlib import Path
+import re
+
+css = Path("app/static/css/admin.css")
+s = css.read_text()
+
+# 1. Ищем старый стиль .select-input и заменяем его
+old_select = re.search(r'\.select-input\s*\{[^}]*\}', s)
+if old_select:
+    new_select = '''.select-input {
+  background-color: var(--bg-0);
+  /* Красивая SVG-стрелка вниз (цвет #717a86) */
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='%23717a86' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  background-size: 14px;
+  border: 1px solid var(--border-strong);
+  color: var(--text-0);
+  border-radius: var(--radius-sm);
+  padding: 9px 36px 9px 12px; /* Отступ справа под стрелку */
+  font-size: 13px;
+  outline: none;
+  font-family: inherit;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  transition: border-color var(--transition), box-shadow var(--transition);
+}'''
+    s = s.replace(old_select.group(0), new_select)
+    print("✅ admin.css: .select-input обновлён (кастомная стрелка)")
+else:
+    print("⚠️ admin.css: .select-input не найден")
+
+# 2. Добавляем такие же стили для селектов внутри форм (в модалке)
+old_form_select = re.search(r'\.form-grid select\s*\{[^}]*\}', s)
+if old_form_select:
+    new_form_select = '''.form-grid select {
+  background-color: var(--bg-0);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='%23717a86' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  background-size: 14px;
+  border: 1px solid var(--border-strong);
+  color: var(--text-0);
+  border-radius: var(--radius-sm);
+  padding: 10px 36px 10px 12px;
+  font-size: 14px;
+  outline: none;
+  font-family: inherit;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  transition: border-color var(--transition);
+}'''
+    s = s.replace(old_form_select.group(0), new_form_select)
+    print("✅ admin.css: .form-grid select обновлён")
+
+# Также исправим селект в модалке выплат (если он был)
+s = s.replace(
+    'style="width:100%; height:48px; padding: 0 14px; font-size:14px;"',
+    'style="width:100%; height:48px; padding: 0 36px 0 14px; font-size:14px;"'
+)
+
+css.write_text(s)
+
+# ── Cache-bust v=39 ──
+for tpl in ["app/templates/admin/base.html", "app/templates/trader/dashboard.html", "app/templates/merchant/dashboard.html"]:
+    p = Path(tpl)
+    if not p.exists(): continue
+    s = p.read_text()
+    s = re.sub(r'href="/static/css/admin\.css\?v=\d+"', 'href="/static/css/admin.css?v=39"', s)
+    if 'admin.css?v=39' not in s:
+        s = s.replace('href="/static/css/admin.css"', 'href="/static/css/admin.css?v=39"')
+    p.write_text(s)
+
+print("✅ Cache-bust v=39")
+print("\n🎉 Готово. Сделай Cmd+Shift+R в браузере.")

@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0d0f">
+  <title>Мои заявки · API</title>
+  <link rel="stylesheet" href="/static/css/admin.css?v=107">
+  <script src="https://unpkg.com/htmx.org@1.9.12"></script>
+  <script>htmx.config.allowScriptTags = true;</script>
+</head>
+<body>
+<div id="htmx-progress"></div>
+{% include "_icons.html" %}
+{% set path = request.url.path %}
+
+<div id="impersonateBanner" class="impersonate-banner" style="display:none">
+  <div class="impersonate-text">
+    <svg class="icon"><use href="#i-shield"/></svg>
+    Вы вошли как мерчант. <b>Режим администратора</b>
+  </div>
+  <button onclick="stopImpersonate()" class="btn-primary">Вернуться в админку</button>
+</div>
+
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-header">
+      <div class="brand">API <span>Merchant</span></div>
+      <button class="sidebar-close" id="sidebarClose" type="button">
+        <svg class="icon"><use href="#i-x"/></svg>
+      </button>
+    </div>
+    <nav>
+      <a href="/merchant" class="{% if path == '/merchant' %}active{% endif %}" hx-get="/merchant" hx-target="#page-content" hx-select="#page-content" hx-swap="outerHTML show:window:top" hx-push-url="true">
+        <svg class="icon"><use href="#i-dashboard"/></svg><span>Обзор</span>
+      </a>
+      <a href="/merchant/api" class="{% if path == '/merchant/api' %}active{% endif %}" hx-get="/merchant/api" hx-target="#page-content" hx-select="#page-content" hx-swap="outerHTML show:window:top" hx-push-url="true">
+        <svg class="icon"><use href="#i-key"/></svg><span>API Документация</span>
+      </a>
+      <a href="/merchant/finance" class="{% if path == '/merchant/finance' %}active{% endif %}" hx-get="/merchant/finance" hx-target="#page-content" hx-select="#page-content" hx-swap="outerHTML show:window:top" hx-push-url="true">
+        <svg class="icon"><use href="#i-finance"/></svg><span>Финансы</span>
+      </a>
+      <a href="/merchant/orders" class="{% if path.startswith('/merchant/orders') %}active{% endif %}" hx-get="/merchant/orders" hx-target="#page-content" hx-select="#page-content" hx-swap="outerHTML show:window:top" hx-push-url="true">
+        <svg class="icon"><use href="#i-orders"/></svg><span>Заявки</span>
+      </a>
+    </nav>
+  </aside>
+
+  <div class="sidebar-overlay" id="sidebarOverlay"></div>
+
+  <main class="main">
+    <header class="topbar">
+      <button class="hamburger" id="sidebarToggle" type="button">
+        <svg class="icon"><use href="#i-menu"/></svg>
+      </button>
+      <div class="user">
+        <span class="email">{{ merchant.email }}</span>
+        <span class="role">merchant</span>
+        <button id="logoutBtn" class="btn-ghost btn-icon-text" type="button">
+          <svg class="icon"><use href="#i-logout"/></svg>
+          <span>Выйти</span>
+        </button>
+      </div>
+    </header>
+
+    <div class="rate-bar" id="rateBar"></div>
+<div id="page-content">
+
+    <h1 class="page-title">Мои заявки</h1>
+
+    <div class="tabs-container">
+      <div class="tabs">
+        <button class="tab active" data-tab="active">Активные <span class="tab-count" id="count-active">0</span></button>
+        <button class="tab" data-tab="pending">В пуле <span class="tab-count" id="count-pending">0</span></button>
+        <button class="tab" data-tab="in_progress">В работе <span class="tab-count" id="count-in_progress">0</span></button>
+        <button class="tab" data-tab="completed">Завершено <span class="tab-count" id="count-completed">0</span></button>
+        <button class="tab" data-tab="canceled">Отменено <span class="tab-count" id="count-canceled">0</span></button>
+      </div>
+    </div>
+
+    <div class="orders-list" id="ordersList">
+      <div class="empty-state">Загрузка...</div>
+    </div>
+  </div>
+</main>
+</div>
+
+<script>
+  // ═══════════════════════════════════════════════════════════════
+  // Mock-данные (потом заменим на fetch('/merchant/api/orders'))
+  // ═══════════════════════════════════════════════════════════════
+  const MOCK_ORDERS = [
+    { id: 5501, amount_rub: 60000, amount_usdt: 625.00, checks_total: 5, checks_closed: 1,
+      status: 'pending', created_at: '2 мин назад', rate_applied: 96.0 },
+    { id: 5502, amount_rub: 150000, amount_usdt: 1562.50, checks_total: 3, checks_closed: 1,
+      status: 'in_progress', created_at: '5 мин назад', rate_applied: 96.0 },
+    { id: 5503, amount_rub: 300000, amount_usdt: 3125.00, checks_total: 10, checks_closed: 10,
+      status: 'completed', created_at: 'вчера, 18:40', rate_applied: 96.0 },
+    { id: 5504, amount_rub: 75000, amount_usdt: 781.25, checks_total: 5, checks_closed: 0,
+      status: 'canceled', created_at: '2 дня назад', rate_applied: 96.0 },
+    { id: 5505, amount_rub: 45000, amount_usdt: 468.75, checks_total: 3, checks_closed: 2,
+      status: 'in_progress', created_at: '10 мин назад', rate_applied: 96.0 },
+  ];
+
+  let currentTab = 'active';
+
+  const $ = (s) => document.querySelector(s);
+
+  function formatMoney(num) {
+    return new Intl.NumberFormat('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(num) + ' ₽';
+  }
+  function formatUsdt(num) {
+    return new Intl.NumberFormat('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(num) + ' USDT';
+  }
+
+  function getStatusBadge(status) {
+    const badges = {
+      pending: { cls: 'pool', text: 'В пуле' },
+      in_progress: { cls: 'work', text: 'В работе' },
+      completed: { cls: 'closed', text: 'Завершена' },
+      canceled: { cls: 'canceled', text: 'Отменена' },
+    };
+    const b = badges[status] || { cls: 'pool', text: status };
+    return '<span class="check-badge ' + b.cls + '">' + b.text + '</span>';
+  }
+
+  function renderOrders() {
+    const list = $('#ordersList');
+    let filtered = MOCK_ORDERS;
+    if (currentTab === 'active') {
+      filtered = MOCK_ORDERS.filter(o => o.status === 'pending' || o.status === 'in_progress');
+    } else {
+      filtered = MOCK_ORDERS.filter(o => o.status === currentTab);
+    }
+
+        // Counters
+    $('#count-active').textContent = MOCK_ORDERS.filter(o => o.status === 'pending' || o.status === 'in_progress').length;
+    $('#count-pending').textContent = MOCK_ORDERS.filter(o => o.status === 'pending').length;
+    $('#count-in_progress').textContent = MOCK_ORDERS.filter(o => o.status === 'in_progress').length;
+    $('#count-completed').textContent = MOCK_ORDERS.filter(o => o.status === 'completed').length;
+    $('#count-canceled').textContent = MOCK_ORDERS.filter(o => o.status === 'canceled').length;
+
+    if (!filtered.length) {
+      list.innerHTML = '<div class="empty-state">В этой вкладке пока нет заявок</div>';
+      return;
+    }
+
+    list.innerHTML = filtered.map(o => {
+      const progress = o.checks_total > 0 ? Math.round((o.checks_closed / o.checks_total) * 100) : 0;
+      const isCompleted = o.status === 'completed';
+      const isCanceled = o.status === 'canceled';
+
+      return '<div class="order-card status-' + o.status + '">' +
+        '<div class="order-card-header">' +
+          '<div>' +
+            '<div class="order-card-id">Заявка #' + o.id + '</div>' +
+            '<div class="order-card-time">' + o.created_at + '</div>' +
+          '</div>' +
+          getStatusBadge(o.status) +
+        '</div>' +
+        '<div class="order-card-amounts">' +
+          '<div>' +
+            '<div class="order-card-label">Сумма</div>' +
+            '<div class="order-card-amount">' + formatMoney(o.amount_rub) + '</div>' +
+          '</div>' +
+          '<div style="text-align:right">' +
+            '<div class="order-card-label">К получению</div>' +
+            '<div class="order-card-usdt">' + formatUsdt(o.amount_usdt) + '</div>' +
+          '</div>' +
+        '</div>' +
+        '<div class="order-card-progress">' +
+          '<div class="order-progress-head">' +
+            '<span>Чеков закрыто</span>' +
+            '<span>' + o.checks_closed + ' / ' + o.checks_total + '</span>' +
+          '</div>' +
+          '<div class="order-progress-bar">' +
+            '<div class="order-progress-fill" style="width: ' + progress + '%"></div>' +
+          '</div>' +
+        '</div>' +
+        '<div class="order-card-footer">' +
+          '<span class="order-rate-info">Курс: ' + o.rate_applied.toFixed(4) + ' ₽/USDT</span>' +
+          
+        '</div>' +
+      '</div>';
+    }).join('');
+  }
+
+  
+
+  // Переключение вкладок
+  document.querySelectorAll('.tab').forEach(tab => {
+    tab.addEventListener('click', () => {
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      tab.classList.add('active');
+      currentTab = tab.dataset.tab;
+      renderOrders();
+    });
+  });
+
+  // Sidebar mobile + logout + impersonation
+  (function(){
+    var body = document.body;
+    var toggle = document.getElementById('sidebarToggle');
+    var closeBtn = document.getElementById('sidebarClose');
+    var overlay = document.getElementById('sidebarOverlay');
+    function close() { body.classList.remove('sidebar-open'); }
+    if (toggle) toggle.addEventListener('click', () => body.classList.add('sidebar-open'));
+    if (closeBtn) closeBtn.addEventListener('click', close);
+    if (overlay) overlay.addEventListener('click', close);
+
+    document.getElementById('logoutBtn').addEventListener('click', async function(){
+      await fetch('/auth/logout', { method: 'POST' });
+      window.location.href = '/';
+    });
+
+    (async function() {
+      try {
+        var r = await fetch('/auth/is-impersonating');
+        if (r.ok) {
+          var d = await r.json();
+          if (d.impersonating) {
+            document.getElementById('impersonateBanner').style.display = 'flex';
+            document.body.classList.add('has-impersonate-banner');
+          }
+        }
+      } catch(e){}
+    })();
+  })();
+
+  async function stopImpersonate() {
+    const r = await fetch('/auth/stop-impersonate', { method: 'POST' });
+    const data = await r.json();
+    if (data.redirect) window.location.href = data.redirect;
+  }
+
+  renderOrders();
+</script>
+<script src="/static/js/rate-bar.js?v=62"></script>
+  <script src="/static/js/sidebar-active.js?v=74"></script>
+  <script src="/static/js/custom-select.js?v=89"></script>
+
+<script id="htmxScriptRerunUser">
+  // Перевыполняем inline-скрипты внутри #page-content после HTMX-подгрузки
+  document.addEventListener('htmx:afterSwap', function(evt) {
+    const content = document.getElementById('page-content');
+    if (!content) return;
+    
+    // Удаляем старые скрипты (из предыдущей подгрузки), чтобы не было дублей
+    content.querySelectorAll('script[data-htmx-rerun="true"]').forEach(s => s.remove());
+    
+    // Находим все inline-скрипты внутри подгруженного контента и пересоздаём их
+    content.querySelectorAll('script:not([src])').forEach(function(oldScript) {
+      const newScript = document.createElement('script');
+      newScript.setAttribute('data-htmx-rerun', 'true');
+      // Копируем содержимое
+      newScript.textContent = oldScript.textContent;
+      oldScript.parentNode.replaceChild(newScript, oldScript);
+    });
+  });
+</script>
+
+</body>
+</html>

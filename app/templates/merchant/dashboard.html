@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0d0f">
+  <title>Обзор · API Merchant</title>
+  <link rel="stylesheet" href="/static/css/admin.css?v=107">
+</head>
+<body>
+{% include "_icons.html" %}
+{% set path = request.url.path %}
+
+<div id="impersonateBanner" class="impersonate-banner" style="display:none">
+  <div class="impersonate-text">
+    <svg class="icon"><use href="#i-shield"/></svg>
+    Вы вошли как мерчант. <b>Режим администратора</b>
+  </div>
+  <button onclick="stopImpersonate()" class="btn-primary">Вернуться в админку</button>
+</div>
+
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-header">
+      <div class="brand">API <span>Merchant</span></div>
+      <button class="sidebar-close" id="sidebarClose" type="button">
+        <svg class="icon"><use href="#i-x"/></svg>
+      </button>
+    </div>
+    <nav>
+      <a href="/merchant" class="{% if path == '/merchant' %}active{% endif %}" hx-get="/merchant" hx-target="#page-content" hx-select="#page-content" hx-swap="outerHTML show:window:top" hx-push-url="true">
+        <svg class="icon"><use href="#i-dashboard"/></svg><span>Обзор</span>
+      </a>
+      <a href="/merchant/api" class="{% if path == '/merchant/api' %}active{% endif %}" hx-get="/merchant/api" hx-target="#page-content" hx-select="#page-content" hx-swap="outerHTML show:window:top" hx-push-url="true">
+        <svg class="icon"><use href="#i-key"/></svg><span>API Документация</span>
+      </a>
+      <a href="/merchant/finance" class="{% if path == '/merchant/finance' %}active{% endif %}" hx-get="/merchant/finance" hx-target="#page-content" hx-select="#page-content" hx-swap="outerHTML show:window:top" hx-push-url="true">
+        <svg class="icon"><use href="#i-finance"/></svg><span>Финансы</span>
+      </a>
+      <a href="/merchant/orders" class="{% if path.startswith('/merchant/orders') %}active{% endif %}" hx-get="/merchant/orders" hx-target="#page-content" hx-select="#page-content" hx-swap="outerHTML show:window:top" hx-push-url="true">
+        <svg class="icon"><use href="#i-orders"/></svg><span>Заявки</span>
+      </a>
+    </nav>
+  </aside>
+  <div class="sidebar-overlay" id="sidebarOverlay"></div>
+
+  <main class="main">
+    <header class="topbar">
+      <button class="hamburger" id="sidebarToggle" type="button">
+        <svg class="icon"><use href="#i-menu"/></svg>
+      </button>
+      <div class="user">
+        <span class="email">{{ merchant.email }}</span>
+        <span class="role">merchant</span>
+        <button id="logoutBtn" class="btn-ghost btn-icon-text" type="button">
+          <svg class="icon"><use href="#i-logout"/></svg>
+          <span>Выйти</span>
+        </button>
+      </div>
+    </header>
+    <div class="rate-bar" id="rateBar"></div>
+
+    <div id="page-content">
+      <h1 class="page-title">Здравствуйте, {{ merchant.name }}</h1>
+      <div class="cards">
+      <div class="card">
+        <div class="card-label">Ваш ID</div>
+        <div class="card-value">{{ merchant.id }}</div>
+      </div>
+      <div class="card">
+        <div class="card-label">Статус</div>
+        <div class="card-value" style="color: var(--green-soft)">{{ merchant.status }}</div>
+      </div>
+      <div class="card">
+        <div class="card-label">KYC</div>
+        <div class="card-value">{{ merchant.kyc_status }}</div>
+      </div>
+    </div>
+
+    <p class="placeholder-text">
+      Используйте меню слева, чтобы перейти к финансам или API-документации.
+    </p>
+    </div>
+  </main>
+</div>
+
+<script>
+
+// ═══ Общий JS ═══
+(function() {
+  var body = document.body;
+  var toggle = document.getElementById('sidebarToggle');
+  var closeBtn = document.getElementById('sidebarClose');
+  var overlay = document.getElementById('sidebarOverlay');
+  function close() { body.classList.remove('sidebar-open'); }
+  if (toggle) toggle.addEventListener('click', () => body.classList.add('sidebar-open'));
+  if (closeBtn) closeBtn.addEventListener('click', close);
+  if (overlay) overlay.addEventListener('click', close);
+
+  document.getElementById('logoutBtn').addEventListener('click', async function() {
+    await fetch('/auth/logout', { method: 'POST' });
+    window.location.href = '/';
+  });
+
+  (async function() {
+    try {
+      var r = await fetch('/auth/is-impersonating');
+      if (r.ok) {
+        var d = await r.json();
+        if (d.impersonating) {
+          document.getElementById('impersonateBanner').style.display = 'flex';
+          document.body.classList.add('has-impersonate-banner');
+        }
+      }
+    } catch(e) {}
+  })();
+})();
+
+async function stopImpersonate() {
+  const r = await fetch('/auth/stop-impersonate', { method: 'POST' });
+  const data = await r.json();
+  if (data.redirect) window.location.href = data.redirect;
+}
+
+</script>
+<script src="/static/js/rate-bar.js?v=105"></script>
+
+<script id="htmxScriptRerunUser">
+  // Перевыполняем inline-скрипты внутри #page-content после HTMX-подгрузки
+  document.addEventListener('htmx:afterSwap', function(evt) {
+    const content = document.getElementById('page-content');
+    if (!content) return;
+    
+    // Удаляем старые скрипты (из предыдущей подгрузки), чтобы не было дублей
+    content.querySelectorAll('script[data-htmx-rerun="true"]').forEach(s => s.remove());
+    
+    // Находим все inline-скрипты внутри подгруженного контента и пересоздаём их
+    content.querySelectorAll('script:not([src])').forEach(function(oldScript) {
+      const newScript = document.createElement('script');
+      newScript.setAttribute('data-htmx-rerun', 'true');
+      // Копируем содержимое
+      newScript.textContent = oldScript.textContent;
+      oldScript.parentNode.replaceChild(newScript, oldScript);
+    });
+  });
+</script>
+
+</body>
+</html>
