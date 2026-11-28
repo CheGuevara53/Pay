@@ -9,6 +9,8 @@ class Settings(BaseSettings):
     secret_key: str
     session_cookie_name: str = "pg_admin_session"
     session_ttl_minutes: int = 30
+    telegram_bot_token: str = ""
+    admin_telegram_id: int = 0
     cookie_secure: bool = True
     rate_refresh_seconds: int = 300
 

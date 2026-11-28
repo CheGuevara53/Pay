@@ -5,12 +5,45 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0b0d0f">
   <title>Рабочее место · API Trader</title>
-  <link rel="stylesheet" href="/static/css/admin.css?v=107">
+  <link rel="stylesheet" href="/static/css/admin.css?v=201">
+
+    <style>
+        .toast-container {
+            position: fixed;
+            bottom: 24px;
+            right: 24px;
+            z-index: 9999;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        .toast-msg {
+            background: #18181b;
+            border: 1px solid #27272a;
+            color: #fff;
+            padding: 14px 20px;
+            border-radius: 10px;
+            font-size: 14px;
+            font-weight: 500;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            animation: slideIn 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        .toast-msg.success { border-left: 4px solid #10b981; }
+        .toast-msg.error { border-left: 4px solid #ef4444; }
+        @keyframes slideIn {
+            from { transform: translateX(100%); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+        }
+    </style>
 </head>
 <body>
 {% include "_icons.html" %}
 {% set path = request.url.path %}
 
+<!-- Плашка админа -->
 <div id="impersonateBanner" class="impersonate-banner" style="display:none">
   <div class="impersonate-text">
     <svg class="icon"><use href="#i-shield"/></svg>
@@ -23,9 +56,7 @@
   <aside class="sidebar" id="sidebar">
     <div class="sidebar-header">
       <div class="brand">API <span>Trader</span></div>
-      <button class="sidebar-close" id="sidebarClose" type="button">
-        <svg class="icon"><use href="#i-x"/></svg>
-      </button>
+      <button class="sidebar-close" id="sidebarClose" type="button"><svg class="icon"><use href="#i-x"/></svg></button>
     </div>
     <nav>
       <a href="/trader" class="{% if path == '/trader' %}active{% endif %}" hx-get="/trader" hx-target="#page-content" hx-select="#page-content" hx-swap="outerHTML show:window:top" hx-push-url="true">
@@ -40,40 +71,288 @@
 
   <main class="main">
     <header class="topbar">
-      <button class="hamburger" id="sidebarToggle" type="button">
-        <svg class="icon"><use href="#i-menu"/></svg>
-      </button>
+      <button class="hamburger" id="sidebarToggle" type="button"><svg class="icon"><use href="#i-menu"/></svg></button>
       <div class="user">
         <span class="email">{{ trader.email }}</span>
         <span class="role">trader</span>
-        <button id="logoutBtn" class="btn-ghost btn-icon-text" type="button">
-          <svg class="icon"><use href="#i-logout"/></svg>
-          <span>Выйти</span>
-        </button>
+        <button id="logoutBtn" class="btn-ghost btn-icon-text" type="button"><svg class="icon"><use href="#i-logout"/></svg><span>Выйти</span></button>
       </div>
     </header>
-    <div class="rate-bar" id="rateBar"></div>
 
+    <!-- ИДЕАЛЬНАЯ СТРОКА БАЛАНСА -->
+    <div class="rate-bar">
+        <div class="rate-bar-rates">
+            <span style="color: var(--text-2); font-size: 14px;">Курсы не настроены</span>
+        </div>
+        <div class="rate-bar-balance">
+            <span class="rate-bar-balance-label">БАЛАНС</span>
+            <span class="rate-bar-balance-value">0,00 <svg class="icon" style="width: 18px; height: 18px; fill: var(--green);"><use href="#i-usdt"/></svg></span>
+        </div>
+    </div>
+
+    <!-- ОСНОВНОЙ КОНТЕНТ (ТУТ ЖИВУТ ЗАЯВКИ) -->
     <div id="page-content">
       <h1 class="page-title">Здравствуйте, {{ trader.name }}</h1>
+      
       <div class="tabs-container">
-      <div class="tabs">
-        <button class="tab active" data-tab="pool">Общий пул <span class="tab-count">0</span></button>
-        <button class="tab" data-tab="in_progress">В работе <span class="tab-count">0</span></button>
-        <button class="tab" data-tab="closed">Закрытые <span class="tab-count">0</span></button>
+        <div class="tabs">
+          <button class="tab active" data-tab="pool">Общий пул <span class="tab-count" id="count-pool">0</span></button>
+          <button class="tab" data-tab="in_work">В работе <span class="tab-count" id="count-in_work">0</span></button>
+          <button class="tab" data-tab="completed">Завершенные <span class="tab-count" id="count-completed">0</span></button>
+          <button class="tab" data-tab="disputed">Споры <span class="tab-count" id="count-disputed">0</span></button>
+        </div>
       </div>
-    </div>
 
-    <div id="checksGrid" style="padding: 0 28px 40px;">
-      <div class="empty-state" style="text-align:center; padding: 60px 20px; color: var(--text-2); border: 1px dashed var(--border-strong); border-radius: 12px; margin-top: 20px;">В общем пуле пока нет чеков</div>
-    </div>
+      <div id="checksGrid" class="orders-list">
+        <div class="empty-state">Загрузка...</div>
+      </div>
+
+      <script>
+
+    function showToast(message, type = 'success') {
+        let container = document.getElementById('toastContainer');
+        if (!container) {
+            container = document.createElement('div');
+            container.id = 'toastContainer';
+            container.className = 'toast-container';
+            document.body.appendChild(container);
+        }
+        const toast = document.createElement('div');
+        toast.className = 'toast-msg ' + type;
+        toast.innerHTML = (type === 'success' ? '✅ ' : '❌ ') + message;
+        container.appendChild(toast);
+        setTimeout(() => {
+            toast.style.opacity = '0';
+            toast.style.transform = 'translateX(100%)';
+            toast.style.transition = 'all 0.3s';
+            setTimeout(() => toast.remove(), 300);
+        }, 3000);
+    }
+
+      let allOrders = [];
+      let currentFilter = 'in_pool';
+
+      async function loadOrders() {
+          const grid = document.getElementById('checksGrid');
+          if (!grid) return;
+          try {
+              const res = await fetch('/trader/api/pool');
+              if (!res.ok) throw new Error('Ошибка API');
+              allOrders = await res.json();
+
+              let poolCount = 0, workCount = 0, completedCount = 0, disputedCount = 0;
+              allOrders.forEach(o => {
+                  if (o.status === 'in_pool') poolCount++;
+                  if (o.status === 'in_work') workCount++;
+                  if (o.status === 'completed') completedCount++;
+                  if (o.status === 'disputed') disputedCount++;
+              });
+              
+              const poolEl = document.getElementById('count-pool');
+              const workEl = document.getElementById('count-in_work');
+              if (poolEl) poolEl.textContent = poolCount;
+              if (workEl) {
+                  workEl.textContent = workCount;
+                  workEl.style.backgroundColor = workCount > 0 ? '#f59e0b' : '';
+                  workEl.style.color = workCount > 0 ? '#000' : '';
+              }
+              const compEl = document.getElementById('count-completed');
+              if (compEl) compEl.textContent = completedCount;
+              const dispEl = document.getElementById('count-disputed');
+              if (dispEl) dispEl.textContent = disputedCount;
+              renderOrders();
+          } catch (e) {
+              grid.innerHTML = '<div class="empty-state" style="color: var(--red);">Ошибка: ' + e.message + '</div>';
+          }
+      }
+
+      function renderOrders() {
+          const grid = document.getElementById('checksGrid');
+          if (!grid) return;
+          
+          let filtered = [];
+          if (currentFilter === 'completed') {
+              filtered = allOrders.filter(o => o.status === 'completed' || o.status === 'canceled');
+          } else if (currentFilter === 'disputed') {
+              filtered = allOrders.filter(o => o.status === 'disputed');
+          } else {
+              filtered = allOrders.filter(o => o.status === currentFilter);
+          }
+
+          if (filtered.length === 0) {
+              grid.innerHTML = '<div class="empty-state">В этой категории пока нет заявок</div>';
+              return;
+          }
+
+          grid.innerHTML = filtered.map(o => {
+              // Конфигурация для каждого статуса
+              const statusConfig = {
+                  'in_pool': { text: 'В ПУЛЕ', color: '#f59e0b', bg: 'rgba(245, 158, 11, 0.1)' },
+                  'in_work': { text: 'В РАБОТЕ', color: '#10b981', bg: 'rgba(16, 185, 129, 0.1)' },
+                  'completed': { text: 'ЗАВЕРШЕНО', color: '#10b981', bg: 'rgba(16, 185, 129, 0.1)' },
+                  'canceled': { text: 'ОТМЕНЕНО', color: '#ef4444', bg: 'rgba(239, 68, 68, 0.1)' },
+                  'disputed': { text: 'СПОР', color: '#ef4444', bg: 'rgba(239, 68, 68, 0.1)' }
+              };
+              
+              const cfg = statusConfig[o.status] || statusConfig['in_pool'];
+              const isWork = o.status === 'in_work';
+
+              return `
+              <div class="order-card" style="border-left: 4px solid ${cfg.color};">
+                  <div class="order-card-header">
+                      <div>
+                          <div class="order-card-id">Заявка #${o.id}</div>
+                          <div class="order-card-time">К выплате: ${o.amount_usdt.toLocaleString('ru-RU')} USDT</div>
+                      </div>
+                      <div class="check-badge" style="color: ${cfg.color}; background: ${cfg.bg}; border: 1px solid ${cfg.color}40;">
+                          ${cfg.text}
+                      </div>
+                  </div>
+
+                  <div class="check-requisites">
+                      <div class="req-label">Реквизит для залива</div>
+                      <div class="req-value-row">
+                          <span class="req-type-icon">${o.requisite_type === 'сбп' ? '📱' : '💳'}</span>
+                          <span class="req-value">${o.requisite_details || 'Не указан'}</span>
+                      </div>
+                      <div class="req-bank">${o.requisite_bank || 'Банк не указан'}</div>
+                  </div>
+
+                  <div class="order-card-amounts">
+                      <div>
+                          <div class="order-card-label">Сумма к заливу</div>
+                          <div class="order-card-amount">${o.amount_rub.toLocaleString('ru-RU')} ₽</div>
+                      </div>
+                      <div style="text-align: right;">
+                          <div class="order-card-label">Залито</div>
+                          <div class="order-card-usdt" style="color: var(--green-soft);">${(o.closed_amount_rub || 0).toLocaleString('ru-RU')} ₽</div>
+                      </div>
+                  </div>
+
+                  <!-- Список загруженных чеков -->
+                  ${o.receipts && o.receipts.length > 0 ? `
+                  <div style="background: #18181b; border: 1px solid #27272a; border-radius: 8px; padding: 10px; margin-bottom: 10px;">
+                      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                          <div style="font-size: 11px; color: #71717a; text-transform: uppercase;">Загруженные чеки:</div>
+                          <div style="font-size: 12px; color: #a1a1aa; font-weight: 600;">${o.checks_closed} / ${o.checks_total}</div>
+                      </div>
+                      ${o.receipts.map(r => `
+                          <div style="display: flex; justify-content: space-between; align-items: center; padding: 6px 0; border-bottom: 1px solid #27272a;">
+                              <span style="font-size: 13px; color: #fff;">Чек #${r.id} на <b>${r.amount_rub.toLocaleString('ru-RU')} ₽</b></span>
+                              ${(o.status === 'in_work' || o.status === 'disputed') ? `<button onclick="cancelReceipt(${r.id})" style="background: rgba(239, 68, 68, 0.1); color: #ef4444; border: none; padding: 4px 8px; border-radius: 4px; cursor: pointer; font-size: 11px;">Отменить</button>` : ''}
+                          </div>
+                      `).join('')}
+                  </div>
+                  ` : ''}
+
+                  ${o.status === 'in_pool' ? `
+                      <button onclick="takeOrder(${o.id})" class="btn-primary btn-full" style="margin-top: 5px;">Взять в работу</button>
+                  ` : (isWork ? `
+                      <button onclick="openReceiptModal(${o.id}, ${o.checks_total}, ${o.amount_usdt})" class="btn-primary btn-full" style="background: #3b82f6; display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 5px;">
+                          <svg class="icon" style="width: 18px; height: 18px; fill: currentColor;"><use href="#i-camera"/></svg> 
+                          Загрузить чек
+                      </button>
+                  ` : '')}
+              </div>
+              `;
+          }).join('');
+      }
+
+      async function takeOrder(id) {
+          const res = await fetch(`/trader/api/pool/${id}/take`, { method: 'POST' });
+          if (res.ok) {
+              document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
+              document.querySelector('.tab[data-tab="in_work"]').classList.add('active');
+              currentFilter = 'in_work';
+              loadOrders();
+          } else {
+              const data = await res.json().catch(() => ({}));
+              showToast(data.detail || 'Ошибка при взятии', 'error');
+          }
+      }
+
+      document.querySelector('.tabs').addEventListener('click', (e) => {
+          const btn = e.target.closest('.tab');
+          if (!btn) return;
+          document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          currentFilter = btn.dataset.tab === 'pool' ? 'in_pool' : btn.dataset.tab;
+          renderOrders();
+      });
+
+      loadOrders(); // Запускаем загрузку
+      
+      async function cancelReceipt(id) {
+          if (!confirm('Вы уверены, что хотите отменить этот чек? Сумма вернется в заявку.')) return;
+          const res = await fetch(`/trader/api/receipts/${id}`, { method: 'DELETE' });
+          if (res.ok) {
+              loadOrders(); // Перезагружаем карточки
+          } else {
+              showToast('Ошибка при отмене чека', 'error');
+          }
+      }
+
+</script>
     </div>
   </main>
 </div>
 
-<script>
 
-// ═══ Общий JS ═══
+
+
+<!-- ТВОЯ КАСТОМНАЯ МОДАЛКА (ИЗ admin.css) -->
+<div id="addCheckModal" class="add-check-backdrop" style="display: none;">
+    <div class="add-check-modal">
+        <div class="add-check-head">
+            <div>
+                <div class="add-check-eyebrow">Заявка #<span id="modalOrderIdDisplay"></span></div>
+                <div class="add-check-title">Загрузить чек</div>
+                <div class="add-check-sub">Прикрепите фото чека об оплате</div>
+            </div>
+            <button type="button" class="add-check-close" onclick="closeCheckModal()">&times;</button>
+        </div>
+        
+        <div class="add-check-body">
+            <!-- Поле суммы (скрыто, если чек один) -->
+            <div class="add-check-field" id="modalAmountField">
+                <label>Сумма чека (₽)</label>
+                <div class="add-check-amount-wrap">
+                    <input type="number" id="modalAmountInput" placeholder="0">
+                    <span class="add-check-currency">₽</span>
+                </div>
+            </div>
+
+            <!-- Dropzone для файла -->
+            <div class="add-check-field">
+                <label>Фото чека</label>
+                <div class="add-check-dropzone" id="checkDropzone" onclick="document.getElementById('modalFileInput').click()">
+                    <div class="add-check-dz-empty">
+                        <div class="add-check-dz-icon">
+                            <svg class="icon"><use href="#i-plus"/></svg>
+                        </div>
+                        <div class="add-check-dz-title">Нажмите, чтобы выбрать файл</div>
+                        <div class="add-check-dz-hint">JPG, PNG, WEBP</div>
+                    </div>
+                    <div class="add-check-dz-preview" style="display: none;">
+                        <div class="add-check-dz-icon success">
+                            <svg class="icon"><use href="#i-check"/></svg>
+                        </div>
+                        <div class="add-check-dz-filename" id="dzFilename">filename.jpg</div>
+                    </div>
+                </div>
+                <input type="file" id="modalFileInput" accept="image/*" style="display: none;" onchange="handleFileSelect(this)">
+            </div>
+        </div>
+        
+        <div class="add-check-actions">
+            <button type="button" class="btn-ghost" onclick="closeCheckModal()">Отмена</button>
+            <button type="button" class="btn-primary" id="modalSubmitBtn" onclick="submitCheck()">Отправить</button>
+        </div>
+    </div>
+</div>
+
+<!-- СКРИПТЫ ОБОЛОЧКИ -->
+<script>
 (function() {
   var body = document.body;
   var toggle = document.getElementById('sidebarToggle');
@@ -84,9 +363,9 @@
   if (closeBtn) closeBtn.addEventListener('click', close);
   if (overlay) overlay.addEventListener('click', close);
 
-  document.getElementById('logoutBtn').addEventListener('click', async function() {
-    await fetch('/auth/logout', { method: 'POST' });
-    window.location.href = '/';
+  var logoutBtn = document.getElementById('logoutBtn');
+  if (logoutBtn) logoutBtn.addEventListener('click', async function() {
+      await fetch('/auth/logout', { method: 'POST' }); window.location.href = '/';
   });
 
   (async function() {
@@ -95,8 +374,9 @@
       if (r.ok) {
         var d = await r.json();
         if (d.impersonating) {
-          document.getElementById('impersonateBanner').style.display = 'flex';
-          document.body.classList.add('has-impersonate-banner');
+          var banner = document.getElementById('impersonateBanner');
+          if (banner) banner.style.display = 'flex';
+          document.body.classList.add('has-impersonate-banner'); // Сдвиг контента под баннер
         }
       }
     } catch(e) {}
@@ -109,28 +389,109 @@ async function stopImpersonate() {
   if (data.redirect) window.location.href = data.redirect;
 }
 
-</script>
-<script src="/static/js/rate-bar.js?v=105"></script>
 
-<script id="htmxScriptRerunUser">
-  // Перевыполняем inline-скрипты внутри #page-content после HTMX-подгрузки
-  document.addEventListener('htmx:afterSwap', function(evt) {
-    const content = document.getElementById('page-content');
-    if (!content) return;
-    
-    // Удаляем старые скрипты (из предыдущей подгрузки), чтобы не было дублей
-    content.querySelectorAll('script[data-htmx-rerun="true"]').forEach(s => s.remove());
-    
-    // Находим все inline-скрипты внутри подгруженного контента и пересоздаём их
-    content.querySelectorAll('script:not([src])').forEach(function(oldScript) {
-      const newScript = document.createElement('script');
-      newScript.setAttribute('data-htmx-rerun', 'true');
-      // Копируем содержимое
-      newScript.textContent = oldScript.textContent;
-      oldScript.parentNode.replaceChild(newScript, oldScript);
-    });
-  });
-</script>
 
+
+
+// Перезапуск загрузки при HTMX-переходах
+document.addEventListener('htmx:afterSwap', function(evt) {
+    if (document.getElementById('checksGrid')) {
+        if (typeof loadOrders === 'function') loadOrders();
+    }
+});
+
+let currentOrderId = null;
+
+function openReceiptModal(id, checksTotal) {
+    currentOrderId = id;
+    document.getElementById('modalOrderIdDisplay').textContent = id;
+    
+    // Сбрасываем форму
+    document.getElementById('modalFileInput').value = '';
+    document.getElementById('dzFilename').textContent = '';
+    document.getElementById('checkDropzone').classList.remove('has-file');
+    document.querySelector('.add-check-dz-empty').style.display = 'flex';
+    document.querySelector('.add-check-dz-preview').style.display = 'none';
+    
+    // Настройка поля суммы
+    const amountField = document.getElementById('modalAmountField');
+    amountField.style.display = 'block';
+    document.getElementById('modalAmountInput').required = true;
+    document.getElementById('modalAmountInput').value = ''; // трейдер введет сам
+
+    document.getElementById('addCheckModal').style.display = 'flex';
+}
+
+function closeCheckModal() {
+    document.getElementById('addCheckModal').style.display = 'none';
+    currentOrderId = null;
+}
+
+function handleFileSelect(input) {
+    if (input.files && input.files[0]) {
+        const file = input.files[0];
+        document.getElementById('dzFilename').textContent = file.name;
+        document.getElementById('checkDropzone').classList.add('has-file');
+        document.querySelector('.add-check-dz-empty').style.display = 'none';
+        document.querySelector('.add-check-dz-preview').style.display = 'flex';
+    }
+}
+
+async function submitCheck() {
+    if (!currentOrderId) return;
+    
+    const fileInput = document.getElementById('modalFileInput');
+    if (!fileInput.files || !fileInput.files[0]) {
+        alert('Пожалуйста, выберите файл чека');
+        return;
+    }
+
+    const amountInput = document.getElementById('modalAmountInput');
+    const amount = amountInput.value ? parseFloat(amountInput.value) : 0;
+    
+    if (document.getElementById('modalAmountField').style.display !== 'none' && !amount) {
+        alert('Пожалуйста, укажите сумму чека');
+        return;
+    }
+
+    const formData = new FormData();
+    formData.append('order_id', currentOrderId);
+    formData.append('amount_rub', amount);
+    formData.append('file', fileInput.files[0]);
+
+    const btn = document.getElementById('modalSubmitBtn');
+    btn.disabled = true;
+    btn.textContent = 'Отправка...';
+
+    try {
+        const res = await fetch('/trader/api/upload_receipt', { method: 'POST', body: formData });
+        if (res.ok) {
+            showToast('Чек успешно отправлен мерчанту!');
+            closeCheckModal();
+            if (typeof loadOrders === 'function') loadOrders();
+        } else {
+            const err = await res.json();
+            showToast('Ошибка: ' + (err.detail || 'Неизвестная ошибка'), 'error');
+        }
+    } catch (e) {
+        showToast('Ошибка сети', 'error');
+    } finally {
+        btn.disabled = false;
+        btn.textContent = 'Отправить';
+    }
+}
+
+
+      async function cancelReceipt(id) {
+          if (!confirm('Вы уверены, что хотите отменить этот чек? Сумма вернется в заявку.')) return;
+          const res = await fetch(`/trader/api/receipts/${id}`, { method: 'DELETE' });
+          if (res.ok) {
+              loadOrders(); // Перезагружаем карточки
+          } else {
+              showToast('Ошибка при отмене чека', 'error');
+          }
+      }
+
+</script>
 </body>
 </html>

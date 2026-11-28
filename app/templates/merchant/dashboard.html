@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0b0d0f">
   <title>Обзор · API Merchant</title>
-  <link rel="stylesheet" href="/static/css/admin.css?v=107">
+  <link rel="stylesheet" href="/static/css/admin.css?v=200">
 </head>
 <body>
 {% include "_icons.html" %}
@@ -23,13 +23,14 @@
   <aside class="sidebar" id="sidebar">
     <div class="sidebar-header">
       <div class="brand">API <span>Merchant</span></div>
-      <button class="sidebar-close" id="sidebarClose" type="button">
-        <svg class="icon"><use href="#i-x"/></svg>
-      </button>
+      <button class="sidebar-close" id="sidebarClose" type="button"><svg class="icon"><use href="#i-x"/></svg></button>
     </div>
     <nav>
       <a href="/merchant" class="{% if path == '/merchant' %}active{% endif %}" hx-get="/merchant" hx-target="#page-content" hx-select="#page-content" hx-swap="outerHTML show:window:top" hx-push-url="true">
         <svg class="icon"><use href="#i-dashboard"/></svg><span>Обзор</span>
+      </a>
+      <a href="/merchant/orders" class="{% if path.startswith('/merchant/orders') %}active{% endif %}" hx-get="/merchant/orders" hx-target="#page-content" hx-select="#page-content" hx-swap="outerHTML show:window:top" hx-push-url="true">
+        <svg class="icon"><use href="#i-orders"/></svg><span>Заявки</span>
       </a>
       <a href="/merchant/api" class="{% if path == '/merchant/api' %}active{% endif %}" hx-get="/merchant/api" hx-target="#page-content" hx-select="#page-content" hx-swap="outerHTML show:window:top" hx-push-url="true">
         <svg class="icon"><use href="#i-key"/></svg><span>API Документация</span>
@@ -37,56 +38,126 @@
       <a href="/merchant/finance" class="{% if path == '/merchant/finance' %}active{% endif %}" hx-get="/merchant/finance" hx-target="#page-content" hx-select="#page-content" hx-swap="outerHTML show:window:top" hx-push-url="true">
         <svg class="icon"><use href="#i-finance"/></svg><span>Финансы</span>
       </a>
-      <a href="/merchant/orders" class="{% if path.startswith('/merchant/orders') %}active{% endif %}" hx-get="/merchant/orders" hx-target="#page-content" hx-select="#page-content" hx-swap="outerHTML show:window:top" hx-push-url="true">
-        <svg class="icon"><use href="#i-orders"/></svg><span>Заявки</span>
-      </a>
     </nav>
   </aside>
   <div class="sidebar-overlay" id="sidebarOverlay"></div>
 
   <main class="main">
     <header class="topbar">
-      <button class="hamburger" id="sidebarToggle" type="button">
-        <svg class="icon"><use href="#i-menu"/></svg>
-      </button>
+      <button class="hamburger" id="sidebarToggle" type="button"><svg class="icon"><use href="#i-menu"/></svg></button>
       <div class="user">
         <span class="email">{{ merchant.email }}</span>
         <span class="role">merchant</span>
-        <button id="logoutBtn" class="btn-ghost btn-icon-text" type="button">
-          <svg class="icon"><use href="#i-logout"/></svg>
-          <span>Выйти</span>
-        </button>
+        <button id="logoutBtn" class="btn-ghost btn-icon-text" type="button"><svg class="icon"><use href="#i-logout"/></svg><span>Выйти</span></button>
       </div>
     </header>
-    <div class="rate-bar" id="rateBar"></div>
 
     <div id="page-content">
       <h1 class="page-title">Здравствуйте, {{ merchant.name }}</h1>
+      
       <div class="cards">
-      <div class="card">
-        <div class="card-label">Ваш ID</div>
-        <div class="card-value">{{ merchant.id }}</div>
+        <div class="card">
+          <div class="card-label">Ваш ID</div>
+          <div class="card-value">{{ merchant.id }}</div>
+        </div>
+        <div class="card">
+          <div class="card-label">Статус</div>
+          <div class="card-value" style="color: var(--green-soft)">{{ merchant.status }}</div>
+        </div>
+        <div class="card">
+          <div class="card-label">KYC</div>
+          <div class="card-value">{{ merchant.kyc_status }}</div>
+        </div>
       </div>
-      <div class="card">
-        <div class="card-label">Статус</div>
-        <div class="card-value" style="color: var(--green-soft)">{{ merchant.status }}</div>
-      </div>
-      <div class="card">
-        <div class="card-label">KYC</div>
-        <div class="card-value">{{ merchant.kyc_status }}</div>
-      </div>
-    </div>
 
-    <p class="placeholder-text">
-      Используйте меню слева, чтобы перейти к финансам или API-документации.
-    </p>
+      <p class="placeholder-text" style="padding-bottom: 20px;">
+        Используйте меню слева, чтобы перейти к заявкам, финансам или API-документации.
+      </p>
+
+      <div id="dynamicOrdersGrid" class="orders-list">
+          <div class="empty-state">Загрузка заявок...</div>
+      </div>
+
+      <script>
+      async function loadRealOrders() {
+          const grid = document.getElementById('dynamicOrdersGrid');
+          if (!grid) return;
+
+          try {
+              const res = await fetch('/merchant/api/orders');
+              if (!res.ok) throw new Error('Ошибка API');
+              const orders = await res.json();
+
+              if (orders.length === 0) {
+                  grid.innerHTML = '<div class="empty-state">У вас пока нет активных заявок</div>';
+                  return;
+              }
+
+              grid.innerHTML = orders.map(o => {
+                  const statusColors = { 'in_pool': 'var(--yellow)', 'in_work': 'var(--green)', 'completed': '#3b82f6', 'canceled': 'var(--red)' };
+                  const statusNames = { 'in_pool': 'В ПУЛЕ', 'in_work': 'В РАБОТЕ', 'completed': 'ЗАВЕРШЕНО', 'canceled': 'ОТМЕНЕНО' };
+                  const color = statusColors[o.status] || 'var(--text-2)';
+                  const statusText = statusNames[o.status] || o.status;
+                  const progress = o.checks_total > 0 ? (o.checks_closed / o.checks_total) * 100 : 0;
+                  const date = new Date(o.created_at).toLocaleString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+
+                  return `
+                  <div class="order-card status-${o.status}">
+                      <div class="order-card-header">
+                          <div>
+                              <div class="order-card-id">Заявка #${o.id}</div>
+                              <div class="order-card-time">${date}</div>
+                          </div>
+                          <div class="check-badge" style="background: ${color}20; color: ${color}; border: 1px solid ${color}40;">
+                              ${statusText}
+                          </div>
+                      </div>
+
+                      <div class="order-card-amounts">
+                          <div>
+                              <div class="order-card-label">Сумма</div>
+                              <div class="order-card-amount">${o.amount_rub.toLocaleString('ru-RU')} ₽</div>
+                          </div>
+                          <div style="text-align: right;">
+                              <div class="order-card-label">К получению</div>
+                              <div class="order-card-usdt">${o.amount_usdt.toLocaleString('ru-RU')} USDT</div>
+                          </div>
+                      </div>
+
+                      ${o.requisite_details ? `
+                      <div class="check-requisites">
+                          <div class="req-label">Реквизит для оплаты</div>
+                          <div class="req-value-row">
+                              <span class="req-type-icon">${o.requisite_type === 'сбп' ? '📱' : '💳'}</span>
+                              <span class="req-value">${o.requisite_details}</span>
+                          </div>
+                          <div class="req-bank">${o.requisite_bank || 'Банк не указан'}</div>
+                      </div>
+                      ` : ''}
+
+                      <div class="order-card-progress">
+                          <div class="order-progress-head">
+                              <span>Чеков закрыто</span>
+                              <span>${o.checks_closed} / ${o.checks_total}</span>
+                          </div>
+                          <div class="order-progress-bar">
+                              <div class="order-progress-fill" style="width: ${progress}%; background: ${color};"></div>
+                          </div>
+                      </div>
+                  </div>
+                  `;
+              }).join('');
+          } catch (e) {
+              grid.innerHTML = '<div class="empty-state" style="color: var(--red);">Ошибка загрузки: ' + e.message + '</div>';
+          }
+      }
+      loadRealOrders();
+      </script>
     </div>
   </main>
 </div>
 
 <script>
-
-// ═══ Общий JS ═══
 (function() {
   var body = document.body;
   var toggle = document.getElementById('sidebarToggle');
@@ -97,9 +168,9 @@
   if (closeBtn) closeBtn.addEventListener('click', close);
   if (overlay) overlay.addEventListener('click', close);
 
-  document.getElementById('logoutBtn').addEventListener('click', async function() {
-    await fetch('/auth/logout', { method: 'POST' });
-    window.location.href = '/';
+  var logoutBtn = document.getElementById('logoutBtn');
+  if (logoutBtn) logoutBtn.addEventListener('click', async function() {
+      await fetch('/auth/logout', { method: 'POST' }); window.location.href = '/';
   });
 
   (async function() {
@@ -108,7 +179,8 @@
       if (r.ok) {
         var d = await r.json();
         if (d.impersonating) {
-          document.getElementById('impersonateBanner').style.display = 'flex';
+          var banner = document.getElementById('impersonateBanner');
+          if (banner) banner.style.display = 'flex';
           document.body.classList.add('has-impersonate-banner');
         }
       }
@@ -122,28 +194,11 @@ async function stopImpersonate() {
   if (data.redirect) window.location.href = data.redirect;
 }
 
+document.addEventListener('htmx:afterSwap', function(evt) {
+    if (document.getElementById('dynamicOrdersGrid')) {
+        loadRealOrders();
+    }
+});
 </script>
-<script src="/static/js/rate-bar.js?v=105"></script>
-
-<script id="htmxScriptRerunUser">
-  // Перевыполняем inline-скрипты внутри #page-content после HTMX-подгрузки
-  document.addEventListener('htmx:afterSwap', function(evt) {
-    const content = document.getElementById('page-content');
-    if (!content) return;
-    
-    // Удаляем старые скрипты (из предыдущей подгрузки), чтобы не было дублей
-    content.querySelectorAll('script[data-htmx-rerun="true"]').forEach(s => s.remove());
-    
-    // Находим все inline-скрипты внутри подгруженного контента и пересоздаём их
-    content.querySelectorAll('script:not([src])').forEach(function(oldScript) {
-      const newScript = document.createElement('script');
-      newScript.setAttribute('data-htmx-rerun', 'true');
-      // Копируем содержимое
-      newScript.textContent = oldScript.textContent;
-      oldScript.parentNode.replaceChild(newScript, oldScript);
-    });
-  });
-</script>
-
 </body>
 </html>

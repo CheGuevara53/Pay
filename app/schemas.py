@@ -11,16 +11,16 @@ class CreateMerchantRequest(BaseModel):
     email: str = Field(min_length=3, max_length=255)
     name: str = Field(min_length=1, max_length=255)
     company_name: str | None = None
-    password: str | None = Field(default=None, min_length=8, max_length=256)
+    telegram_id: int
     generate_password: bool = True
-
+    password: str | None = None
 
 class CreateTraderRequest(BaseModel):
     email: str = Field(min_length=3, max_length=255)
     name: str = Field(min_length=1, max_length=255)
-    password: str | None = Field(default=None, min_length=8, max_length=256)
+    telegram_id: int | None = None
     generate_password: bool = True
-
+    password: str | None = None
 
 class CreateRateProviderRequest(BaseModel):
     name: str = Field(min_length=1, max_length=128)

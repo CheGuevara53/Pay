@@ -18,16 +18,20 @@ from app.services.rate_worker import rate_worker_loop
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    from app.bot import bot, dp
     task = asyncio.create_task(rate_worker_loop(settings.rate_refresh_seconds))
+    bot_task = asyncio.create_task(dp.start_polling(bot))
     try:
         yield
     finally:
         task.cancel()
+        bot_task.cancel()
+        await bot.session.close()
         try:
             await task
+            await bot_task
         except asyncio.CancelledError:
             pass
-
 
 app = FastAPI(title=settings.app_name, lifespan=lifespan)
 app.mount("/static", StaticFiles(directory="app/static"), name="static")
@@ -142,6 +146,16 @@ async def merchant_orders_page(request: Request, db: AsyncSession = Depends(get_
         return RedirectResponse("/", status_code=302)
     return templates.TemplateResponse(
         "merchant/orders.html",
+        {"request": request, "merchant": current[1]},
+    )
+
+@app.get("/merchant/requisites", response_class=HTMLResponse)
+async def merchant_requisites_page(request: Request, db: AsyncSession = Depends(get_db)):
+    current = await _current(request, db)
+    if not current or current[0] != "merchant":
+        return RedirectResponse("/", status_code=302)
+    return templates.TemplateResponse(
+        "merchant/requisites.html",
         {"request": request, "merchant": current[1]},
     )
 

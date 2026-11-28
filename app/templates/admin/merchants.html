@@ -3,7 +3,6 @@
 {% block content %}
 <div class="page-head">
   <h1 class="page-title">Мерчанты</h1>
-  
 </div>
 
 <div id="createBox" class="panel" hidden>
@@ -12,6 +11,8 @@
     <label><span>Email (логин)*</span><input name="email" type="email" required></label>
     <label><span>Имя*</span><input name="name" required maxlength="255"></label>
     <label><span>Компания</span><input name="company_name" maxlength="255"></label>
+    
+    <label><span>Telegram ID *</span><input name="telegram_id" type="number" required placeholder="Например: 123456789"></label>
 
     <label class="custom-checkbox-label">
       <input type="checkbox" name="generate_password" checked id="chkGenPass">
@@ -56,7 +57,7 @@
   <button id="btnAdd" class="btn-primary btn-create-responsive" title="Создать мерчанта">
       <svg class="icon"><use href="#i-plus"/></svg>
       <span class="btn-text">Создать мерчанта</span>
-    </button>
+  </button>
 </div>
 
 <div class="table-wrap"><table class="data-table">
@@ -127,42 +128,57 @@
       formError.hidden = true;
       const fd = new FormData(createForm);
       const generate = chkGenPass.checked;
+      
+      const tgIdRaw = fd.get('telegram_id');
+      const tgId = tgIdRaw ? parseInt(tgIdRaw, 10) : null;
+
       const body = {
         email: fd.get('email'),
         name: fd.get('name'),
         company_name: fd.get('company_name') || null,
+        telegram_id: tgId,
         generate_password: generate,
         password: generate ? null : (fd.get('password') || null),
       };
+      
       if (!generate && !body.password) {
         formError.textContent = 'Введите пароль или включите автогенерацию';
         formError.hidden = false;
         return;
       }
-      const r = await fetch('/admin/api/merchants', {
-        method: 'POST', headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify(body),
-      });
-      const data = await r.json().catch(() => ({}));
-      if (!r.ok) {
-        formError.textContent = ({
-          email_taken: 'Email уже занят',
-          'missing_permission:merchants.write': 'Нет прав',
-        })[data.detail] || (data.detail || 'Ошибка');
+      
+      try {
+        const r = await fetch('/admin/api/merchants', {
+          method: 'POST', headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify(body),
+        });
+        const data = await r.json().catch(() => ({}));
+        if (!r.ok) {
+          let errMsg = 'Ошибка';
+          if (data.detail) {
+            errMsg = typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail);
+            if (errMsg === 'email_taken') errMsg = 'Email уже занят';
+          }
+          formError.textContent = errMsg;
+          formError.hidden = false;
+          return;
+        }
+        
+        createBox.hidden = true;
+        passwordBox.hidden = false;
+        $('#createdEmail').textContent = data.email;
+        if (data.generated_password) {
+          $('#generatedPassword').textContent = data.generated_password;
+          $('#btnCopy').hidden = false;
+        } else {
+          $('#generatedPassword').textContent = '(задан вручную)';
+          $('#btnCopy').hidden = true;
+        }
+        await loadList();
+      } catch (err) {
+        formError.textContent = 'Ошибка сети: ' + err.message;
         formError.hidden = false;
-        return;
       }
-      createBox.hidden = true;
-      passwordBox.hidden = false;
-      $('#createdEmail').textContent = data.email;
-      if (data.generated_password) {
-        $('#generatedPassword').textContent = data.generated_password;
-        $('#btnCopy').hidden = false;
-      } else {
-        $('#generatedPassword').textContent = '(задан вручную)';
-        $('#btnCopy').hidden = true;
-      }
-      await loadList();
     });
   }
 
@@ -215,6 +231,7 @@
               ${m.status === 'active'
                 ? `<button class="dropdown-item btn-danger" data-act="block" data-id="${m.id}"><svg class="icon"><use href="#i-lock"/></svg> Заблокировать</button>`
                 : `<button class="dropdown-item btn-success" data-act="unblock" data-id="${m.id}"><svg class="icon"><use href="#i-unlock"/></svg> Разблокировать</button>`}
+              <button class="dropdown-item btn-danger" data-act="delete" data-id="${m.id}"><svg class="icon"><use href="#i-trash"/></svg> Удалить</button>
             </div>
           </div>
         </td>
@@ -229,8 +246,19 @@
       const id = btn.dataset.id;
       const act = btn.dataset.act;
       
-      // Закрываем все меню
       document.querySelectorAll('.dropdown-menu.show').forEach(m => m.classList.remove('show'));
+
+      if (act === 'delete') {
+        const confirmed = await window.showCustomConfirm(
+            'Удаление мерчанта', 
+            'Вы уверены, что хотите НАВСЕГДА удалить этого мерчанта? Все его реквизиты и чеки будут удалены.'
+        );
+        if (!confirmed) return;
+        const r = await fetch(`/admin/api/merchants/${id}`, { method: 'DELETE' });
+        if (r.ok) await loadList();
+        else alert('Ошибка при удалении');
+        return;
+      }
 
       if (act === 'rates') return;
       if (act === 'impersonate') {

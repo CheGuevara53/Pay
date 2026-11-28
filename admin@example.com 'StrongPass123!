@@ -1,0 +1,9 @@
+admin@example.com 
+
+
+StrongPass123!
+
+
+
+
+uvicorn app.main:app --reload

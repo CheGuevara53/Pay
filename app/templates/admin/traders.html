@@ -124,6 +124,8 @@
   if (createForm) {
     createForm.addEventListener('submit', async (e) => {
       e.preventDefault();
+      const submitBtn = e.target.querySelector('button[type="submit"]');
+      if (submitBtn) submitBtn.disabled = true;
       formError.hidden = true;
       const fd = new FormData(createForm);
       const generate = chkGenPass.checked;
@@ -144,7 +146,8 @@
       });
       const data = await r.json().catch(() => ({}));
       if (!r.ok) {
-        formError.textContent = ({
+        if (submitBtn) submitBtn.disabled = false;
+          formError.textContent = ({
           email_taken: 'Email уже занят',
           'missing_permission:traders.write': 'Нет прав',
         })[data.detail] || (data.detail || 'Ошибка');
@@ -215,7 +218,8 @@
                 <button class="dropdown-item" data-act="reset" data-id="${t.id}"><svg class="icon"><use href="#i-key"/></svg> Сбросить пароль</button>
                 <div class="dropdown-divider"></div>
                 ${t.status === 'active'
-                  ? `<button class="dropdown-item btn-danger" data-act="block" data-id="${t.id}"><svg class="icon"><use href="#i-lock"/></svg> Заблокировать</button>`
+                  ? `<button class="dropdown-item btn-danger" data-act="delete" data-id="${t.id}"><svg class="icon"><use href="#i-trash"/></svg> Удалить</button>
+              <button class="dropdown-item btn-danger" data-act="block" data-id="${t.id}"><svg class="icon"><use href="#i-lock"/></svg> Заблокировать</button>`
                   : `<button class="dropdown-item btn-success" data-act="unblock" data-id="${t.id}"><svg class="icon"><use href="#i-unlock"/></svg> Разблокировать</button>`}
               </div>
             </div>
@@ -223,6 +227,7 @@
         </tr>
       `).join('');
     } catch (err) {
+        if (submitBtn) submitBtn.disabled = false;
       tbody.innerHTML = '<tr><td colspan="7" class="empty">Ошибка сети</td></tr>';
     }
   }
@@ -236,6 +241,29 @@
       
       document.querySelectorAll('.dropdown-menu.show').forEach(m => m.classList.remove('show'));
 
+      if (act === 'delete') {
+        const confirmed = await window.showCustomConfirm(
+            'Удаление трейдера', 
+            'Вы уверены, что хотите НАВСЕГДА удалить этого трейдера? Это действие нельзя отменить.'
+        );
+        if (!confirmed) return;
+        
+        const r = await fetch(`/admin/api/traders/${id}`, { method: 'DELETE' });
+        if (r.ok) {
+            await loadList();
+        } else {
+            alert('Ошибка при удалении');
+        }
+        return;
+      }
+
+
+      
+      
+
+      
+      
+    
       if (act === 'rates') return;
       
       if (act === 'impersonate') {

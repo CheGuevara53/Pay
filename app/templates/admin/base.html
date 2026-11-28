@@ -221,5 +221,58 @@
 })();
 </script>
 
+
+<style>
+.modal-overlay {
+    position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
+    background: rgba(0, 0, 0, 0.7); backdrop-filter: blur(4px);
+    display: flex; align-items: center; justify-content: center; z-index: 9999;
+    opacity: 0; transition: opacity 0.2s; pointer-events: none;
+}
+.modal-overlay.active { opacity: 1; pointer-events: auto; }
+.modal-box {
+    background: var(--bg-card, #1e1e1e); border: 1px solid var(--border, #333);
+    border-radius: 12px; padding: 24px; width: 90%; max-width: 400px;
+    transform: translateY(20px); transition: transform 0.2s;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.5); color: var(--text-1, #fff);
+}
+.modal-overlay.active .modal-box { transform: translateY(0); }
+.modal-title { font-size: 20px; font-weight: 600; margin-bottom: 12px; }
+.modal-text { font-size: 14px; color: var(--text-2, #aaa); margin-bottom: 24px; line-height: 1.5; }
+.modal-actions { display: flex; gap: 10px; justify-content: flex-end; }
+</style>
+
+<script>
+window.showCustomConfirm = function(title, text) {
+    return new Promise((resolve) => {
+        const overlay = document.createElement('div');
+        overlay.className = 'modal-overlay';
+        overlay.innerHTML = `
+            <div class="modal-box">
+                <div class="modal-title">${title}</div>
+                <div class="modal-text">${text}</div>
+                <div class="modal-actions">
+                    <button class="btn-ghost" id="modalCancel">Отмена</button>
+                    <button class="btn-primary" id="modalConfirm" style="background:#ef4444; border-color:#ef4444;">Удалить</button>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(overlay);
+        
+        // Анимация появления
+        setTimeout(() => overlay.classList.add('active'), 10);
+
+        const close = (result) => {
+            overlay.classList.remove('active');
+            setTimeout(() => { overlay.remove(); resolve(result); }, 200);
+        };
+
+        overlay.querySelector('#modalConfirm').onclick = () => close(true);
+        overlay.querySelector('#modalCancel').onclick = () => close(false);
+        overlay.onclick = (e) => { if (e.target === overlay) close(false); };
+    });
+};
+</script>
+
 </body>
 </html>

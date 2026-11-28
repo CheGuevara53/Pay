@@ -4,12 +4,118 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Вход · API</title>
+  <!-- Твой оригинальный CSS -->
   <link rel="stylesheet" href="/static/css/login.css?v=66">
+  
+  <style>
+    /* 1. Базовый фон */
+    body, html {
+      margin: 0;
+      padding: 0;
+      height: 100vh;
+      background-color: #000000;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    /* 2. Контейнер для анимации (на заднем плане) */
+    #vanta-bg {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 0; /* Строго под формой */
+    }
+
+    /* 3. Контейнер формы (на переднем плане) */
+    .shell {
+      position: relative;
+      z-index: 10; /* Строго над анимацией */
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 100vh;
+    }
+
+    /* 4. ОРИГИНАЛЬНЫЙ ДИЗАЙН КАРТОЧКИ (как на 1-м скрине) */
+    .card {
+      background: #18181b !important; /* Темно-серый фон карточки */
+      border: 1px solid #27272a !important;
+      border-radius: 16px !important;
+      padding: 40px 30px !important;
+      width: 100%;
+      max-width: 380px;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.7) !important;
+    }
+
+    /* БЕЛЫЙ ЗАГОЛОВОК API */
+    h1 {
+      color: #ffffff !important;
+      text-align: center;
+      margin: 0 0 5px 0 !important;
+      font-size: 32px !important;
+      font-weight: 700;
+    }
+
+    .subtitle { color: #a1a1aa !important; text-align: center; font-size: 14px; margin-bottom: 25px; }
+    .subtitle-acronym { color: #4ade80 !important; font-weight: bold; letter-spacing: 2px; text-transform: uppercase; font-size: 11px; }
+
+    label { display: flex; flex-direction: column; margin-bottom: 15px; text-align: left; }
+    label span { color: #d4d4d8; font-size: 14px; margin-bottom: 6px; font-weight: 500; }
+    
+    /* ОРИГИНАЛЬНЫЕ ИНПУТЫ */
+    input {
+      background: #09090b !important;
+      border: 1px solid #27272a !important;
+      color: #fff !important;
+      padding: 12px 14px !important;
+      border-radius: 8px !important;
+      font-size: 16px;
+      transition: border-color 0.3s ease;
+      outline: none;
+    }
+    
+    input:focus {
+      border-color: #4ade80 !important;
+    }
+
+    /* МЯТНО-ЗЕЛЕНАЯ КНОПКА (как на 1-м скрине) */
+    button {
+      background: #4ade80 !important; 
+      color: #ffffff !important; 
+      border: none !important;
+      padding: 14px !important;
+      border-radius: 8px !important;
+      font-size: 16px !important;
+      font-weight: bold !important;
+      cursor: pointer;
+      margin-top: 10px !important;
+      transition: opacity 0.3s ease !important;
+    }
+    
+    button:hover {
+      opacity: 0.9 !important;
+    }
+    
+    button:disabled {
+      opacity: 0.7;
+      cursor: not-allowed;
+    }
+
+    [hidden] { display: none !important; }
+    .error { color: #ef4444 !important; margin-top: 15px; text-align: center; font-size: 14px; }
+  </style>
 </head>
 <body>
+  <!-- Контейнер для фона -->
+  <div id="vanta-bg"></div>
+
   <div class="shell">
     <form id="loginForm" class="card" autocomplete="on">
-      <h1>Payment</h1>
+      <!-- Заголовок API -->
+      <h1>API</h1>
       <p class="subtitle subtitle-acronym">Automated Payment Integration</p>
       <p class="subtitle" style="margin-top: -4px;">Вход для персонала, мерчантов и трейдеров</p>
 
@@ -23,6 +129,7 @@
         <input name="password" type="password" required minlength="8" autocomplete="current-password">
       </label>
 
+      <!-- 2FA блок (скрыт) -->
       <label id="totpWrap" hidden>
         <span>2FA-код</span>
         <input name="totp" type="text" inputmode="numeric" pattern="\d{6}" maxlength="6" placeholder="000000">
@@ -33,58 +140,85 @@
     </form>
   </div>
 
-<script>
-  const form = document.getElementById('loginForm');
-  const errEl = document.getElementById('error');
-  const totpWrap = document.getElementById('totpWrap');
-  const submitBtn = document.getElementById('submitBtn');
+  <!-- Твоя логика JS -->
+  <script>
+    const form = document.getElementById('loginForm');
+    const errEl = document.getElementById('error');
+    const totpWrap = document.getElementById('totpWrap');
+    const submitBtn = document.getElementById('submitBtn');
 
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    errEl.hidden = true;
-    submitBtn.disabled = true;
-    submitBtn.textContent = 'Проверка…';
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      errEl.hidden = true;
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Проверка…';
 
-    const fd = new FormData(form);
-    const body = {
-      email: fd.get('email'),
-      password: fd.get('password'),
-      totp: fd.get('totp') || null,
-    };
+      const fd = new FormData(form);
+      const body = {
+        email: fd.get('email'),
+        password: fd.get('password'),
+        totp: fd.get('totp') || null,
+      };
 
-    try {
-      const r = await fetch('/auth/login', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify(body),
-      });
-      const data = await r.json().catch(() => ({}));
+      try {
+        const r = await fetch('/auth/login', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify(body),
+        });
+        const data = await r.json().catch(() => ({}));
 
-      if (r.ok) {
-        window.location.href = data.redirect || '/';
-        return;
-      }
+        if (r.ok) {
+          window.location.href = data.redirect || '/';
+          return;
+        }
 
-      if (data.detail === 'totp_required' || data.detail === 'invalid_totp') {
-        totpWrap.hidden = false;
-        errEl.textContent = data.detail === 'invalid_totp'
-          ? 'Неверный 2FA-код'
-          : 'Введите 2FA-код';
+        if (data.detail === 'totp_required' || data.detail === 'invalid_totp') {
+          totpWrap.hidden = false;
+          errEl.textContent = data.detail === 'invalid_totp'
+            ? 'Неверный 2FA-код'
+            : 'Введите 2FA-код';
+          errEl.hidden = false;
+          form.totp.focus();
+          return;
+        }
+
+        errEl.textContent = ({
+          invalid_credentials: 'Неверный email или пароль',
+          subject_blocked: 'Аккаунт заблокирован',
+        })[data.detail] || 'Ошибка входа';
         errEl.hidden = false;
-        form.totp.focus();
-        return;
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Войти';
       }
+    });
+  </script>
 
-      errEl.textContent = ({
-        invalid_credentials: 'Неверный email или пароль',
-        subject_blocked: 'Аккаунт заблокирован',
-      })[data.detail] || 'Ошибка входа';
-      errEl.hidden = false;
-    } finally {
-      submitBtn.disabled = false;
-      submitBtn.textContent = 'Войти';
-    }
-  });
-</script>
+  <!-- Подключаем анимацию -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r134/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/vanta@latest/dist/vanta.net.min.js"></script>
+  <script>
+    // Запускаем, когда страница загрузится
+    window.addEventListener('load', function() {
+      if (typeof VANTA !== 'undefined') {
+        VANTA.NET({
+          el: "#vanta-bg",
+          mouseControls: true,
+          touchControls: true,
+          gyroControls: false,
+          minHeight: 200.00,
+          minWidth: 200.00,
+          scale: 1.00,
+          scaleMobile: 1.00,
+          color: 0x22c55e,       /* Зеленый */
+          backgroundColor: 0x000000, /* Черный */
+          points: 12.00,
+          maxDistance: 22.00,
+          spacing: 18.00
+        });
+      }
+    });
+  </script>
 </body>
 </html>

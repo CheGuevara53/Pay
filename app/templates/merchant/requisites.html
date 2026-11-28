@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0d0f">
+  <title>Мои реквизиты · API Merchant</title>
+  <link rel="stylesheet" href="/static/css/admin.css?v=107">
+</head>
+<body>
+{% include "_icons.html" %}
+{% set path = request.url.path %}
+
+<div id="impersonateBanner" class="impersonate-banner" style="display:none">
+  <div class="impersonate-text">
+    <svg class="icon"><use href="#i-shield"/></svg>
+    Вы вошли как мерчант. <b>Режим администратора</b>
+  </div>
+  <button onclick="stopImpersonate()" class="btn-primary">Вернуться в админку</button>
+</div>
+
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-header">
+      <div class="brand">API <span>Merchant</span></div>
+      <button class="sidebar-close" id="sidebarClose" type="button">
+        <svg class="icon"><use href="#i-x"/></svg>
+      </button>
+    </div>
+    <nav>
+      <a href="/merchant" class="{% if path == '/merchant' %}active{% endif %}" hx-get="/merchant" hx-target="#page-content" hx-select="#page-content" hx-swap="outerHTML show:window:top" hx-push-url="true">
+        <svg class="icon"><use href="#i-dashboard"/></svg><span>Обзор</span>
+      </a>
+      <a href="/merchant/api" class="{% if path == '/merchant/api' %}active{% endif %}" hx-get="/merchant/api" hx-target="#page-content" hx-select="#page-content" hx-swap="outerHTML show:window:top" hx-push-url="true">
+        <svg class="icon"><use href="#i-key"/></svg><span>API Документация</span>
+      </a>
+      <a href="/merchant/finance" class="{% if path == '/merchant/finance' %}active{% endif %}" hx-get="/merchant/finance" hx-target="#page-content" hx-select="#page-content" hx-swap="outerHTML show:window:top" hx-push-url="true">
+        <svg class="icon"><use href="#i-finance"/></svg><span>Финансы</span>
+      </a>
+      <a href="/merchant/orders" class="{% if path.startswith('/merchant/orders') %}active{% endif %}" hx-get="/merchant/orders" hx-target="#page-content" hx-select="#page-content" hx-swap="outerHTML show:window:top" hx-push-url="true">
+        <svg class="icon"><use href="#i-orders"/></svg><span>Заявки</span>
+      </a>
+      
+    </nav>
+  </aside>
+  <div class="sidebar-overlay" id="sidebarOverlay"></div>
+
+  <main class="main">
+    <header class="topbar">
+      <button class="hamburger" id="sidebarToggle" type="button">
+        <svg class="icon"><use href="#i-menu"/></svg>
+      </button>
+      <div class="user">
+        <span class="email">{{ merchant.email }}</span>
+        <span class="role">merchant</span>
+        <button id="logoutBtn" class="btn-ghost btn-icon-text" type="button">
+          <svg class="icon"><use href="#i-logout"/></svg>
+          <span>Выйти</span>
+        </button>
+      </div>
+    </header>
+    <div class="rate-bar" id="rateBar"></div>
+
+    <div id="page-content">
+      <h1 class="page-title" style="padding: 0 28px; margin-top: 20px; color: #fff;">Мои реквизиты</h1>
+      
+      <div style="padding: 0 28px 40px;">
+          <div style="background: #18181b; border: 1px solid #27272a; border-radius: 12px; padding: 20px; margin-bottom: 20px;">
+              <h3 style="color: #fff; margin-bottom: 15px;">Добавить реквизит</h3>
+              <form id="reqForm" style="display: flex; gap: 15px; flex-wrap: wrap;">
+                  <div style="flex: 1; min-width: 200px;">
+                      <label style="color: #a1a1aa; font-size: 13px; margin-bottom: 5px; display: block;">Валюта</label>
+                      <select id="reqCurrency" required style="width: 100%; padding: 10px; background: #27272a; border: 1px solid #3f3f46; border-radius: 6px; color: #fff;">
+                          <option value="RUB">RUB (Рубли)</option>
+                          <option value="USDT">USDT (Криптовалюта)</option>
+                      </select>
+                  </div>
+                  <div style="flex: 1; min-width: 200px;">
+                      <label style="color: #a1a1aa; font-size: 13px; margin-bottom: 5px; display: block;">Тип</label>
+                      <select id="reqType" required style="width: 100%; padding: 10px; background: #27272a; border: 1px solid #3f3f46; border-radius: 6px; color: #fff;">
+                          <option value="карта">Карта</option>
+                          <option value="сбп">СБП</option>
+                      </select>
+                  </div>
+                  <div style="flex: 1; min-width: 200px;">
+                      <label style="color: #a1a1aa; font-size: 13px; margin-bottom: 5px; display: block;">Банк</label>
+                      <input type="text" id="reqBank" placeholder="Сбербанк" required style="width: 100%; padding: 10px; background: #27272a; border: 1px solid #3f3f46; border-radius: 6px; color: #fff;">
+                  </div>
+                  <div style="flex: 1; min-width: 200px;">
+                      <label style="color: #a1a1aa; font-size: 13px; margin-bottom: 5px; display: block;">Реквизит</label>
+                      <input type="text" id="reqDetails" placeholder="Номер карты/телефон" required style="width: 100%; padding: 10px; background: #27272a; border: 1px solid #3f3f46; border-radius: 6px; color: #fff;">
+                  </div>
+                  <div style="flex: 1; min-width: 150px;">
+                      <label style="color: #a1a1aa; font-size: 13px; margin-bottom: 5px; display: block;">Лимит</label>
+                      <input type="number" id="reqLimit" placeholder="0" value="0" required style="width: 100%; padding: 10px; background: #27272a; border: 1px solid #3f3f46; border-radius: 6px; color: #fff;">
+                  </div>
+                  <div style="width: 100%; margin-top: 10px;">
+                      <button type="submit" class="btn-primary" style="padding: 10px 20px;">Сохранить</button>
+                  </div>
+              </form>
+          </div>
+
+          <h3 style="color: #fff; margin-bottom: 15px;">Список ваших реквизитов</h3>
+          <div id="reqList" style="display: flex; flex-direction: column; gap: 10px;">
+              <div style="color: #a1a1aa;">Загрузка...</div>
+          </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script>
+(function() {
+  var body = document.body;
+  var toggle = document.getElementById('sidebarToggle');
+  var closeBtn = document.getElementById('sidebarClose');
+  var overlay = document.getElementById('sidebarOverlay');
+  function close() { body.classList.remove('sidebar-open'); }
+  if (toggle) toggle.addEventListener('click', () => body.classList.add('sidebar-open'));
+  if (closeBtn) closeBtn.addEventListener('click', close);
+  if (overlay) overlay.addEventListener('click', close);
+
+  var logoutBtn = document.getElementById('logoutBtn');
+  if (logoutBtn) {
+      logoutBtn.addEventListener('click', async function() {
+        await fetch('/auth/logout', { method: 'POST' });
+        window.location.href = '/';
+      });
+  }
+
+  (async function() {
+    try {
+      var r = await fetch('/auth/is-impersonating');
+      if (r.ok) {
+        var d = await r.json();
+        if (d.impersonating) {
+          var banner = document.getElementById('impersonateBanner');
+          if (banner) banner.style.display = 'flex';
+          document.body.classList.add('has-impersonate-banner');
+        }
+      }
+    } catch(e) {}
+  })();
+})();
+
+async function stopImpersonate() {
+  const r = await fetch('/auth/stop-impersonate', { method: 'POST' });
+  const data = await r.json();
+  if (data.redirect) window.location.href = data.redirect;
+}
+
+async function loadReqs() {
+    try {
+        const res = await fetch('/merchant/api/requisites');
+        if (!res.ok) throw new Error('Ошибка загрузки');
+        const reqs = await res.json();
+        
+        const list = document.getElementById('reqList');
+        if (reqs.length === 0) {
+            list.innerHTML = '<div style="color:#a1a1aa; padding: 20px; border: 1px dashed #3f3f46; border-radius: 8px;">У вас пока нет реквизитов.</div>';
+            return;
+        }
+        
+        list.innerHTML = reqs.map(r => `
+            <div style="background: #18181b; border: 1px solid #27272a; border-radius: 8px; padding: 15px; display: flex; justify-content: space-between; align-items: center;">
+                <div>
+                    <div style="color: #fff; font-weight: 600; font-size: 16px; margin-bottom: 5px;">
+                        ${r.currency} | ${r.requisite_type === 'карта' ? '💳 Карта' : '📱 СБП'}
+                    </div>
+                    <div style="color: #a1a1aa; font-size: 14px;">
+                        <b>${r.bank_name || 'Банк не указан'}</b> &nbsp;|&nbsp; ${r.details}
+                    </div>
+                    <div style="color: #71717a; font-size: 12px; margin-top: 5px;">
+                        Лимит чеков: ${r.check_limit === 0 ? 'Без лимита' : r.check_limit}
+                    </div>
+                </div>
+                <button onclick="delReq(${r.id})" style="background: rgba(239, 68, 68, 0.1); color: #ef4444; border: none; padding: 8px 12px; border-radius: 6px; cursor: pointer;">Удалить</button>
+            </div>
+        `).join('');
+    } catch (e) {
+        document.getElementById('reqList').innerHTML = '<div style="color: #ef4444;">Ошибка: ' + e.message + '</div>';
+    }
+}
+
+async function delReq(id) {
+    if (!confirm('Удалить этот реквизит?')) return;
+    const res = await fetch('/merchant/api/requisites/' + id, { method: 'DELETE' });
+    if (res.ok) loadReqs();
+    else alert('Ошибка при удалении');
+}
+
+document.getElementById('reqForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const formData = new FormData();
+    formData.append('currency', document.getElementById('reqCurrency').value);
+    formData.append('requisite_type', document.getElementById('reqType').value);
+    formData.append('bank_name', document.getElementById('reqBank').value);
+    formData.append('details', document.getElementById('reqDetails').value);
+    formData.append('check_limit', document.getElementById('reqLimit').value);
+    
+    const res = await fetch('/merchant/api/requisites', { method: 'POST', body: formData });
+    if (res.ok) {
+        document.getElementById('reqDetails').value = '';
+        loadReqs();
+    } else {
+        alert('Ошибка при добавлении. Проверьте данные.');
+    }
+});
+
+loadReqs();
+</script>
+<script src="/static/js/rate-bar.js?v=105"></script>
+</body>
+</html>

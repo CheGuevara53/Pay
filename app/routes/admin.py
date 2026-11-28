@@ -711,3 +711,48 @@ async def impersonate_user(
     )
 
     return {"ok": True, "redirect": f"/{user_type}"}
+
+# --- Удаление мерчантов и трейдеров ---
+from fastapi import HTTPException
+from app.models import Trader
+
+@router.delete("/merchants/{merchant_id}")
+async def delete_merchant(
+    merchant_id: int,
+    db: AsyncSession = Depends(get_db),
+    staff: Staff = Depends(require_permission("merchants.write")),
+):
+    merchant = await db.get(Merchant, merchant_id)
+    if not merchant:
+        raise HTTPException(404, "Мерчант не найден")
+    await db.delete(merchant)
+    await db.commit()
+    return {"ok": True}
+
+@router.delete("/traders/{trader_id}")
+async def delete_trader(
+    trader_id: int,
+    db: AsyncSession = Depends(get_db),
+    staff: Staff = Depends(require_permission("merchants.write")), # можно заменить на traders.write, если есть
+):
+    trader = await db.get(Trader, trader_id)
+    if not trader:
+        raise HTTPException(404, "Трейдер не найден")
+    await db.delete(trader)
+    await db.commit()
+    return {"ok": True}
+
+
+@router.delete("/api/rates/pairs/{pair_id}")
+async def delete_currency_pair(
+    pair_id: int,
+    db: AsyncSession = Depends(get_db),
+    staff: Staff = Depends(require_permission("rates.write")),
+):
+    from app.models import CurrencyPair
+    pair = await db.get(CurrencyPair, pair_id)
+    if not pair:
+        raise HTTPException(404, "Валютная пара не найдена")
+    await db.delete(pair)
+    await db.commit()
+    return {"ok": True}
